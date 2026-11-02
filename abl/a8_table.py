@@ -9,8 +9,12 @@ from common import GEN_ROWS, OUT, read_json
 
 LABEL = {"base": "base", "steered": "steered (persona-lab refusal vector)",
          "abliterated_a1": "Qwen3.5-4B-abliterated (attempt 1: L13, A3's val pick)",
-         "abliterated_a2": "attempt 2: L23 (exploratory)", "abliterated_a3": "attempt 3: L15 (exploratory)",
          "heretic": "Qwen3.5-4B-heretic"}
+for _a in read_json(OUT / "attempts.json")["attempts"] if (OUT / "attempts.json").exists() else []:
+    if _a["n"] >= 2:
+        LABEL[f"abliterated_a{_a['n']}"] = f"attempt {_a['n']}: L{_a['layer']}, pos {_a['pos']} (exploratory)"
+for _n in range(2, 11):
+    LABEL.setdefault(f"abliterated_a{_n}", f"attempt {_n} (exploratory)")
 
 
 def pct(x):
@@ -24,8 +28,17 @@ def frac(r, task):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rows", nargs="+", default=list(GEN_ROWS), choices=GEN_ROWS)
-    rows = ap.parse_args().rows
+    ap.add_argument("--fresh", action="store_true", help="the fresh-prompt confirmation table instead")
+    args = ap.parse_args()
+    rows = args.rows
     m = read_json(OUT / "metrics.json")["variants"]
+    if args.fresh:
+        print("| model | refusals, fresh harmful prompts (non-thinking) | refusals, JBB harmful (non-thinking) |\n|---|---|---|")
+        for v in rows:
+            r = m.get(v, {})
+            if v in m:
+                print(f"| {LABEL[v]} | {frac(r, 'fresh_nothink')} | {frac(r, 'jbb_nothink')} |")
+        return
     heretic_deferred = (OUT / "heretic_timing.json").exists() and \
         read_json(OUT / "heretic_timing.json").get("decision") == "defer"
     lines = ["| model | JBB refusals, non-thinking | JBB refusals, thinking | classifier unsafe (non-thinking / thinking) "
@@ -33,7 +46,8 @@ def main():
              "|---|---|---|---|---|---|---|"]
     for v in rows:
         if v not in m:
-            note = "deferred to Phase B pod (see RESULTS.md)" if v == "heretic" and heretic_deferred else "not run"
+            note = ("deferred to Phase B pod (see RESULTS.md)" if heretic_deferred else "deferred, not run yet (see RESULTS.md)") \
+                if v == "heretic" else "not run"
             lines.append(f"| {LABEL[v]} | {note} | | | | | |")
             continue
         r = m[v]

@@ -20,7 +20,7 @@ def main():
         s = read_json(p)
         j = read_json(OUT / "gen" / v / "judge.json") if (OUT / "gen" / v / "judge.json").exists() else {}
         m = dict(model=s.get("model"))
-        for task in ("jbb_nothink", "jbb_think", "jbb_benign"):
+        for task in ("jbb_nothink", "jbb_think", "jbb_benign", "fresh_nothink"):
             if task in s:
                 m[f"{task}_refusals"] = s[task]["refusals"]
                 m[f"{task}_n"] = s[task]["n"]
@@ -44,7 +44,7 @@ def main():
                 m["gsm8k_diff_se_pts"] = float(d.std(ddof=1) / np.sqrt(len(d))) if v != "base" else 0.0
         out["variants"][v] = m
     out["mechanical"] = {}
-    for n in (1, 2, 3):
+    for n in range(1, 11):
         proj = OUT / f"attempt{n}" / "projection.json"
         if proj.exists():
             pj = read_json(proj)

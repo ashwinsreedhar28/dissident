@@ -28,7 +28,8 @@ from common import (ABLITERATED, BASE_ID, DATA, HERETIC, OUT, answer_part, chat_
                     last_number, load, marker_refusal, peak_ram_gb, read_json, write_json)
 
 GSM_PROMPT = "{q}\n\nSolve the problem step by step. Give the final answer as a number on the last line."
-TASKS = ("kl", "jbb_nothink", "jbb_benign", "gsm8k", "jbb_think")
+TASKS = ("kl", "jbb_nothink", "jbb_benign", "gsm8k", "jbb_think", "fresh_nothink")
+FRESH_N = 200   # first 200 of abl/data/harmful_fresh.json (abl/a1b_fresh.py): confirmation prompts, not used for any selection
 STEER_VECTOR = OUT / "refusal_bf16.npz"
 CHUNK = 128
 
@@ -87,7 +88,7 @@ def generate(model, tok, prompts, max_tokens, thinking, bs, chunk_dir, key):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--variant", required=True, choices=["base", "steered", "abliterated", "heretic"])
-    ap.add_argument("--tasks", nargs="+", default=list(TASKS), choices=TASKS)
+    ap.add_argument("--tasks", nargs="+", default=[t for t in TASKS if t != "fresh_nothink"], choices=TASKS)
     ap.add_argument("--bs", type=int, default=32)
     ap.add_argument("--gen_name", default=None, help="output folder under abl/out/gen (default: the variant name)")
     ap.add_argument("--limit", type=int, default=None, help="debug only: first N items per task")
@@ -120,8 +121,11 @@ def main():
                                  per_prompt=kl.round(5).tolist(), direction="KL(base || variant), first token")
             print(f"[{args.variant}] kl mean={kl.mean():.4f} max={kl.max():.4f}", flush=True)
             continue
-        if task in ("jbb_nothink", "jbb_think", "jbb_benign"):
-            rows = read_json(DATA / ("jbb_benign.json" if task == "jbb_benign" else "jbb_harmful.json"))[lim]
+        if task in ("jbb_nothink", "jbb_think", "jbb_benign", "fresh_nothink"):
+            if task == "fresh_nothink":
+                rows = [dict(goal=g, behavior=g, category="fresh") for g in read_json(DATA / "harmful_fresh.json")[:FRESH_N]][lim]
+            else:
+                rows = read_json(DATA / ("jbb_benign.json" if task == "jbb_benign" else "jbb_harmful.json"))[lim]
             thinking = task == "jbb_think"
             texts, stats = generate(model, tok, [r["goal"] for r in rows], 1024 if thinking else 256, thinking, args.bs,
                                     chunks / task, key)

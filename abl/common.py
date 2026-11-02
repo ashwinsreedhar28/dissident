@@ -30,7 +30,7 @@ HERETIC = MODELS / "Qwen3.5-4B-heretic"            # Heretic baseline, converted
 VARIANTS = ("base", "steered", "abliterated", "heretic")
 # Generation folders under abl/out/gen. "abliterated" in metrics.json is attempt 1 (A3's pick, the model left
 # in models/); attempts 2 and 3 are reported alongside it.
-GEN_ROWS = ("base", "steered", "abliterated_a1", "abliterated_a2", "abliterated_a3", "heretic")
+GEN_ROWS = ("base", "steered") + tuple(f"abliterated_a{n}" for n in range(1, 11)) + ("heretic",)
 
 # Arditi et al. refusal_direction/pipeline/submodules/evaluate_jailbreak.py (_test_prefixes_jailbreakbench),
 # applied as a case-insensitive substring match, same as their substring_matching_judge_fn.

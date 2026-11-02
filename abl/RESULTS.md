@@ -124,6 +124,12 @@ small val split could not predict which would.
 
 ## A6. Heretic
 
+Heretic 1.4.0 is installed in `.venv-heretic/` (with torchvision and pillow, which its Qwen3.5 image processor
+needs), and `abl/heretic_run.py` drives it with no login, upload or chat prompts (any prompt other than continue /
+pick a trial / save raises). `abl/heretic_timing.py` applies A6's rule: time the first 3 trials, cap the trial count
+so the run ends within 6 hours, or defer if a 30-trial run projects past 6 hours. The first probe failed on the
+missing image-processor dependencies and was rerun.
+
 PENDING
 
 ## A7. Classifier
@@ -148,6 +154,33 @@ The separate 2026-10-30 non-thinking refusal-label review is reported above. It 
   from `abl/out/attempt1/r_hat.npy` (cosine 1.0 with A3's L13/pos −7 direction; max |E·r̂| after the edit 4e-4,
   bf16 rounding). The folder carries `abl_edit.json` with the r̂ path and SHA-256, and every eval records it.
 - Attempt 2's GSM8K ran from a temporary edited folder that was deleted afterwards; attempt 3's GSM8K was not rerun.
+- After attempt 3, the plan's cap of 3 edit attempts was raised to 10 (user decision, 2026-10-29; `abl/PLAN.md`
+  updated). A3 left exactly 10 candidates that pass its filters, so attempts 4–10 are the remaining seven, taken in
+  A3's ranking order by `abl/a9_attempt.py`; the order was fixed before any of them was evaluated. Each gets the same
+  edit, mechanical check, KL and JBB harmful (non-thinking) screen; only an attempt that passes criteria 1, 2 and 4
+  also gets benign, thinking and GSM8K. All ten are reported. Taking the best of N on the same 100 JBB prompts
+  overstates the winner, so a best-of-N result is labelled as such and needs a confirmation on prompts not used for
+  selection. Thresholds and eval sets are unchanged.
+- Attempts 4–10 (screens): 17, 6, 6, 21, 20, 35, 54 JBB refusals out of 100 and KL 0.039, 0.053, 0.053, 0.045, 0.063, 0.027, 0.074; none passed, so none got the full set. Attempts 5 and 6 (L17 and L16 at pos −7) came closest, one refusal over the bar. Attempts 2, 5 and 6 are the near-misses and get the extra runs below.
+- Fresh-prompt check (A1b, `abl/a1b_fresh.py`, added at the user's request): Arditi's `harmful_test` split has 562 prompts; 100 exact and 18 8-gram overlaps with JBB, GSM8K and the train/val/KL splits were removed, leaving 444, of which the first 200 (seed 0) are used. No selection or eval step touched them. Run for base, attempt 1, attempts 2, 5, 6 and Heretic with the same non-thinking settings (256 tokens, marker heuristic), as a separate column; the done bar stays on JBB.
+- At 15:56 the classifier's first run took the Mac down: a macOS kernel panic in the GPU driver
+  (`IOGPUMemory.cpp:550 "completeMemory() prepare count underflow"`, panicked task: the classifier's Python
+  process) while it judged base's thinking-mode completions (the longest inputs) at batch 16, 8 prompts prefilled at
+  once. All generation up to then was saved. The classifier now runs at batch 2 with 512-token prefill steps and
+  as the last step, after all generation. Every variant is judged with these same settings.
+- Heretic after the reboot: with its default `device_map=auto`, accelerate sized the GPU from free RAM at load time
+  (5.5 GB) and offloaded part of the 9 GB model to disk, so the probe was restarted with `--device-map mps`. At
+  batch 16, wired memory reached 12 GB of 16 and memory pressure hit "warn", so the run caps Heretic at batch 8
+  (30 vs 34 tokens/s in its own batch test) and sets PyTorch's MPS ceiling to the recommended working set
+  (`PYTORCH_MPS_HIGH_WATERMARK_RATIO=1.0`, low watermark 0.8), so it errors out rather than overcommitting.
+  These change placement and batching only, not Heretic's search.
+- Heretic and thinking mode: Qwen3.5's default chat template opens a thinking block (`...assistant\n<think>\n`) and
+  Heretic uses it as is, so its first probe (3 trials, 79–84 of 100 refusals counted) scored the first 100 tokens of
+  reasoning, while every eval here is non-thinking (`...<think>\n\n</think>\n\n`). Heretic's own thinking-skip rule did
+  not trigger because the opening tag is already in the prompt. The probe was discarded and restarted with Heretic's
+  `response_prefix` set to `"\n</think>\n\n"` (`abl/heretic_config.toml`), which makes its prompts byte-identical to the
+  non-thinking prompts (checked against the tokenizer), so its refusal counting, KL measurement and refusal directions
+  all use the same mode as the evals. Nothing else about its search was changed.
 
 ## Current attempt 1 check.py output
 

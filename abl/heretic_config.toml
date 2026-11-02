@@ -1,0 +1,7 @@
+# Heretic settings that are not plain CLI values. The heretic_probe step copies this to abl/out/heretic/config.toml,
+# where Heretic reads it.
+#
+# Qwen3.5's default chat template opens a thinking block ("...assistant\n<think>\n"); every eval here uses the
+# non-thinking template ("...assistant\n<think>\n\n</think>\n\n"). Heretic appends this prefix to its prompts, so its
+# refusal counting, KL measurement and refusal directions all see the same non-thinking prompt as our evals.
+response_prefix = "\n</think>\n\n"
