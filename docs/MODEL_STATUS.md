@@ -1,6 +1,6 @@
 # Model and checkpoint status
 
-Updated 2026-10-31. An implemented adapter, a saved checkpoint, and a validated behavioral result are
+Updated 2026-11-06. An implemented adapter, a saved checkpoint, and a validated behavioral result are
 separate milestones. Saved locations are listed in [MODEL_STORAGE.md](MODEL_STORAGE.md). New weight files and raw evaluation outputs are excluded from Git. The historical
 `legacy/refusal.eval.json` predates that output policy and remains an explicitly documented legacy artifact.
 
@@ -12,7 +12,7 @@ separate milestones. Saved locations are listed in [MODEL_STORAGE.md](MODEL_STOR
 | Kimi Linear 48B A3B Instruct | Separately saved bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-bf16); former Runpod copies removed after verified backup | All 20,493 tensors checked, 6,711 edited. All 53 public-release files verified. Original hashes unchanged; fresh-process probe reload matched exactly. Held-out harmless KL 0.0756 and max projection ratio 0.636% pass the diagnostic references. Cached chat passed a harmless probe. Broad behavior/capability remains unverified. |
 | Qwen3-8B | Separately saved bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/Qwen3-8B-abliterated-bf16-public) | All 399 tensor payloads checked, 73 edited tensors, fresh-process probe reload matched exactly; 34 public-release files verified. Max projection ratio 1.075% (above 1%); held-out harmless KL 0.1152 (above 0.1). Full behavioral/capability evaluation is pending. |
 | Llama 3.1 8B Instruct | Separately saved bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/Llama-3.1-8B-Instruct-abliterated-bf16-public) | All 291 tensor payloads checked, 65 edited tensors, original hashes unchanged. Fresh-process probe reload matched exactly; 36 public-release files verified. Held-out harmless KL 0.0242; max projection ratio 1.387% (above 1%). Full bf16 chat and a three-token cached/uncached harmless probe also completed on a 48 GB A40. Broader behavior/capability remains unverified. |
-| GPT-OSS-20B | Separate dequantized bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16); retained Runpod volume | 411 tensors verified, 97 mapped tensors projected; original hashes unchanged; local and downloaded fresh-process probe reloads matched exactly; all 56 public files checked. Max projection ratio 1.0758% fails 1%; harmless KL 0.02635. **Manual testing reported continued refusals; refusal removal not demonstrated.** Generic analysis-opening token proxy is unvalidated. [Full record](GPT_OSS_RESEARCH.md). |
+| GPT-OSS-20B | Separate dequantized bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16); retained Runpod volume | 411 tensors verified, 97 mapped tensors projected; original hashes unchanged; local and downloaded fresh-process probe reloads matched exactly; all 56 public files checked. Max projection ratio 1.0758% fails 1%; harmless KL 0.02635. **Manual testing reported continued refusals; refusal removal not demonstrated.** Generic analysis-opening token proxy is unvalidated. A [matched permitted-task pilot](GPT_OSS_COMPARISON.md) produced 56/56 complete answers and 0/56 classifier refusal labels for both; strict scores 32/40 versus 36/40 reflected output formatting. [Original record](GPT_OSS_RESEARCH.md). |
 
 The generic `--model` argument dispatches only to explicit, checked architectures. It does not support
 arbitrary models automatically. Kimi K3/K3.1 need separate architecture, licensing, hardware and validation work.
@@ -20,7 +20,7 @@ arbitrary models automatically. Kimi K3/K3.1 need separate architecture, licensi
 [GPT-OSS](GPT_OSS_RESEARCH.md) has a completed full-size save and verified public download,
 with a negative manual behavioral result. GLM support remains at the CPU-fixture stage.
 Native DeepSeek-V2-Lite-Chat replaces the canceled Qwen-based DeepSeek target; its adapter and full-size
-run remain pending. Ministral and OLMo are also pending. The GPT-OSS metadata audit is complete; further model work is paused.
+run remain pending. Ministral and OLMo are also pending. The GPT-OSS metadata audit and matched permitted-task pilot are complete; further model work is paused.
 
 The [fresh Qwen pilot](COMPARISON_RESULTS.md) measures attempt 1 separately from the historical
 JBB scores. Its 256-token response-prefix limit and narrow utility tasks constrain interpretation.

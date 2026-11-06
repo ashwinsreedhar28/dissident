@@ -1,10 +1,11 @@
 # GPT-OSS-20B: saved edit and negative behavioral result
 
-Updated 2026-10-31. The full-size edited checkpoint is saved on
+Updated 2026-11-06; original edit and metadata audit completed 2026-10-31. The full-size edited checkpoint is saved on
 [public Hugging Face](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16) and the retained Runpod volume.
 **Refusal removal has not been demonstrated.** Manual chat testing reported continued refusals.
 No matched base-model conversation or quantified manual refusal rate was supplied. The GPU was
-terminated at the user's request. This metadata audit is complete; further model work is paused.
+terminated at the user's request. The metadata audit and a separate [matched permitted-task pilot](GPT_OSS_COMPARISON.md) are complete.
+The pilot found no refusals on 56 permitted prompts for either model; further weight edits remain unperformed.
 
 ## What finished
 
@@ -46,8 +47,8 @@ GPU job was performed for this metadata audit, and the checkpoint remains unchan
 - Separate bf16 preparation seal: `29e5dd8255ba8f6474da51050e327d569fa722c31587669ca19ce832a09a21ee`.
 - Local edited export seal: `197f402a6588a224cfa6dc9fb7fbcf32a87da45874ea3346e1bec881c10f135d`.
 - Fully downloaded/reloaded public revision: `de9728c079774d0dbbdb33be960aebf8c8676e18`.
-- Corrected public card revision: `21c4cb5612b32be2ea1b9650f87c7a194b05efef`.
-- Current distribution seal: `7233b3b4b8e452fd139596df9dc0a9cb7b79b57754766f6b00a7ee7342c5263b`.
+- Corrected public card revision: `04e4a19c216cc59b6f3f95b8323ea36e8512f9f4`.
+- Current distribution seal: `ddea0ea587714fa1dc46f363e977d0c9c885e0dd01903edfb1506d067c831aa3`.
 
 The documentation amendment changed only README, manifest and completion seal. All other file hashes,
 including every weight file, were checked against the previously verified release and remained unchanged.

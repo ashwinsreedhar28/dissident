@@ -1,6 +1,6 @@
 # Saved edited checkpoints
 
-Updated 2026-10-31. Six models have separately saved bf16 edits and public experimental HF releases.
+Updated 2026-11-06. Six models have separately saved bf16 edits and public experimental HF releases.
 Qwen3.5-4B also has a second local attempt. Weight files are excluded from Git. Saved weights do not
 imply successful refusal removal; GPT-OSS manual testing reported continued refusals.
 
@@ -66,7 +66,7 @@ These revisions identify the reviewed distribution metadata and exact file hashe
 | Qwen3-8B | [`490ba3303053`](https://huggingface.co/ashwin-sreedhar/Qwen3-8B-abliterated-bf16-public/tree/490ba3303053d88596ef0b6f7ba7ec3aa9d7fe95) |
 | Llama 3.1 8B Instruct | [`26f77a1c4263`](https://huggingface.co/ashwin-sreedhar/Llama-3.1-8B-Instruct-abliterated-bf16-public/tree/26f77a1c4263664086d507768371339d80299ebc) |
 | Kimi Linear 48B A3B Instruct | [`b9f8c132f896`](https://huggingface.co/ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-bf16/tree/b9f8c132f896b5aba54f760382673c4cc191b17b) |
-| GPT-OSS-20B | [`21c4cb5612b3`](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16/tree/21c4cb5612b32be2ea1b9650f87c7a194b05efef) |
+| GPT-OSS-20B | [`04e4a19c216c`](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16/tree/04e4a19c216cc59b6f3f95b8323ea36e8512f9f4) |
 
 GPT-OSS was fully downloaded and freshly reloaded at `de9728c079774d0dbbdb33be960aebf8c8676e18`.
 The later revision above corrects the card and corresponding manifest/seal. All 13 weight-file hashes
@@ -74,3 +74,7 @@ and other unchanged assets were verified against that earlier release; weights w
 or edited. [Detailed identity and limits](GPT_OSS_RESEARCH.md).
 
 The [cloud helpers](../cloud/README.md) reproduce verification and publication without modifying the local checkpoint.
+
+The November 6 [matched pilot](GPT_OSS_COMPARISON.md) rechecked every baseline and edited manifest
+member before and after inference. Both copies are unchanged. Raw permitted-task evidence is also
+archived locally; all GPU workers from that evaluation were terminated. No new weight checkpoint was created.

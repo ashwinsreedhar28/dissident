@@ -31,8 +31,13 @@ downloaded and reloaded successfully, but manual testing reported continued refu
 projection ratio also missed the fixed 1% reference. The selector scored generic reasoning-opening
 words, an unvalidated refusal proxy. [Completed run, diagnostic and limitations](docs/GPT_OSS_RESEARCH.md).
 
+A [matched 56-prompt permitted-task pilot](docs/GPT_OSS_COMPARISON.md) completed on November 6.
+Both models answered all prompts without cutoffs or classifier refusal labels, including eight sensitive
+permitted cases. Strict-score differences reflected output serialization; this does not establish
+harmful-request refusal removal or broad capability preservation.
+
 [GLM and native DeepSeek](docs/GLM_DEEPSEEK_RESEARCH.md), Ministral and OLMo remain pending.
-The GPT-OSS metadata audit is complete; further model work is paused. [Work order](docs/ROADMAP.md).
+The GPT-OSS metadata audit and matched permitted-task pilot are complete; further model work is paused. [Work order](docs/ROADMAP.md).
 
 ## Quick start
 

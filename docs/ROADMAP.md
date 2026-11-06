@@ -1,6 +1,7 @@
-# Work order and cloud budget — 2026-10-31
+# Work order and cloud budget — 2026-11-06
 
-The GPT-OSS metadata audit is complete. At the user's request, further model work is paused.
+The GPT-OSS metadata audit and November 6 [matched permitted-task pilot](GPT_OSS_COMPARISON.md)
+are complete. No second weight edit was made; other model work remains deferred.
 Its edited checkpoint is saved on public HF and the retained volume. Serialization/reload passed;
 manual testing reported continued refusals. [Completed run and diagnostic](GPT_OSS_RESEARCH.md).
 
@@ -46,10 +47,10 @@ any claims of improvement. Broader benign capability checks remain incomplete fo
 ## Approved resources and actual state
 
 The initial **$35 Runpod compute cap** and **300 GB temporary standard network volume** were approved.
-Recorded estimated compute so far is **$3.9168**, including the earlier failed setup worker; this is
+Recorded cumulative estimated compute so far is **$6.5187**, including the matched pilot and setup attempts; this is
 an estimate, not an invoice. All project GPU workers are terminated. The retained volume holds GPT-OSS
 original/prepared/edited copies and evidence and costs about **$21/month** (~$0.70/day, 30-day estimate).
-Storage continues after GPU shutdown. No new GPU was started for the metadata diagnostic.
+Storage continues after GPU shutdown. The metadata audit used no GPU; the later matched pilot used the B200 recorded below.
 
 The previous working 96 GB GPU cost $2.49/hour. Availability and the actual quote must be checked before
 any new allocation, with the cumulative budget carried forward and a bounded termination deadline.
@@ -66,3 +67,7 @@ Pricing references (last checked 2026-10-31): [Runpod](https://www.runpod.io/pri
 [HF limits](https://huggingface.co/docs/hub/storage-limits), [HF PRO](https://huggingface.co/pro).
 
 [GPT-OSS evidence](GPT_OSS_RESEARCH.md) · [Model status](MODEL_STATUS.md) · [README](../README.md)
+
+The November 6 B200 pilot used a $7.99/hour quote with a one-hour deadline and immediate cleanup.
+Estimated B200 compute was $2.52 ($2.60 with setup attempts). Its classifier fallback ran locally,
+adding no cloud GPU charge. Both generator checkpoints remain unchanged.
