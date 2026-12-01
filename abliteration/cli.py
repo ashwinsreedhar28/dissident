@@ -13,7 +13,7 @@ import tempfile
 import time
 
 from .architecture import (
-    EMBED_POLICIES, adapter_for, embed_key, is_tied, untied_config, writers,
+    EMBED_POLICIES, adapter_for, embed_key, is_tied, parse_layer_band, untied_config, writers,
 )
 from .storage import (destination, digest, file_manifest, identity, inventory, publish,
                       verify_files, write_json)
@@ -126,7 +126,8 @@ def verify(root, *, require_mechanical=None):
     job_path = root / '.pipeline/job.json'
     job = json.loads(job_path.read_text()) if job_path.is_file() else {}
     embed_policy = job.get('embed_policy', 'edit-tied')
-    writers(cfg, inv, embed_policy=embed_policy)
+    layer_band = job.get('layer_band')
+    writers(cfg, inv, embed_policy=embed_policy, layer_band=layer_band)
     checks = json.loads((root / '.pipeline/tensor_checks.json').read_text())
     if set(checks) != set(inv):
         raise ValueError('Tensor verification coverage is incomplete')
@@ -204,12 +205,16 @@ def run(args):
         biproject = 'off'
     rank = getattr(args, 'rank', 1)
     layer_scope = getattr(args, 'layer_scope', 'global')
+    c_text = cfg.get('text_config', cfg)
+    layer_band = parse_layer_band(getattr(args, 'layer_band', None), c_text['num_hidden_layers'])
+    if layer_band is not None and adapter != 'dense-torch':
+        raise ValueError(f'--layer-band is currently supported only for dense-torch adapters (got {adapter!r})')
     rollout_tokens = getattr(args, 'rollout_tokens', 24)
     cot_max_tokens = getattr(args, 'cot_max_tokens', 64)
     strict_mechanical = not getattr(args, 'allow_mechanical_fail', False)
 
     inv = inventory(source)
-    modes = writers(cfg, inv, embed_policy=embed_policy)
+    modes = writers(cfg, inv, embed_policy=embed_policy, layer_band=layer_band)
     output_cfg = untied_config(cfg) if (is_tied(cfg) and embed_policy == 'untie') else cfg
     files = source_files(source)
     if conversion:
@@ -243,6 +248,7 @@ def run(args):
         batch_size=args.batch_size, device=args.device, trust_remote_code=args.trust_remote_code,
         embed_policy=embed_policy, reasoning_mode=reasoning_mode, selector=selector,
         biproject=biproject, rank=rank, layer_scope=layer_scope,
+        layer_band=list(layer_band) if layer_band is not None else None,
         rollout_tokens=rollout_tokens, cot_max_tokens=cot_max_tokens,
         strict_mechanical=strict_mechanical,
         intervention_policy=(
@@ -287,6 +293,7 @@ def run(args):
             precision='bf16 inputs/outputs, fp32 projection',
             intervention_policy=job['intervention_policy'],
             embed_policy=embed_policy,
+            layer_band=list(layer_band) if layer_band is not None else None,
             tied_embedding_policy=_tied_policy_description(cfg, embed_policy),
             original_weights_unchanged=True, output_files=file_manifest(staging),
         )
@@ -336,6 +343,8 @@ def parser():
     r.add_argument('--rank', type=int, default=1, help='Subspace projection rank k (default 1)')
     r.add_argument('--layer-scope', choices=['global', 'per-layer'], default='global',
                    help='Apply one global basis across all layers (default) or layer-localized bases')
+    r.add_argument('--layer-band', default=None,
+                   help='Optional inclusive START:END layer window to edit (e.g. 10:18); leaves other layers and embed_tokens untouched')
     r.add_argument('--biproject-mode', dest='biproject', choices=['auto', 'on', 'off'], default='auto',
                    help='Biprojection mode: auto screens both biprojected and raw directions (default), on, or off')
     r.add_argument('--no-biproject', action='store_const', const='off', dest='biproject',

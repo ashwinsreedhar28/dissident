@@ -65,7 +65,7 @@ def project(w, mode, r, norm_weight=None):
 
 class Engine(KimiEngine):
     def __init__(self, source, config, batch_size=2, trust_remote_code=False, device='cuda:0',
-                 embed_policy='skip-tied', prompt_channel=None):
+                 embed_policy='skip-tied', prompt_channel=None, layer_band=None):
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer, Gemma3ForConditionalGeneration
         if device.startswith('cuda') and not torch.cuda.is_available():
@@ -107,7 +107,8 @@ class Engine(KimiEngine):
         if declared != self.tied:
             raise ValueError('Configured/runtime embedding tying differs')
         self.inv = inventory(source)
-        self.modes = writers(config, self.inv, embed_policy=embed_policy)
+        self.layer_band = layer_band
+        self.modes = writers(config, self.inv, embed_policy=embed_policy, layer_band=layer_band)
         self.scales = normalization_scales(config, self.inv)
         self.params = dict(self.loaded.named_parameters(remove_duplicate=False))
         self.paths = {}

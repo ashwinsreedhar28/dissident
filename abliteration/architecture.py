@@ -27,6 +27,27 @@ def layer_index(key):
     return int(m.group(1)) if m else None
 
 
+def parse_layer_band(spec, n_layers):
+    """Parse an inclusive START:END layer band (or [start, end] pair) validated against n_layers."""
+    if spec is None:
+        return None
+    if isinstance(spec, str):
+        parts = spec.strip().split(':')
+        if len(parts) != 2:
+            raise ValueError(f'Invalid layer_band {spec!r}; expected inclusive START:END (e.g. 10:18)')
+        try:
+            start, end = int(parts[0]), int(parts[1])
+        except ValueError as exc:
+            raise ValueError(f'Invalid layer_band {spec!r}; start and end must be integers') from exc
+    elif isinstance(spec, (list, tuple)) and len(spec) == 2:
+        start, end = int(spec[0]), int(spec[1])
+    else:
+        raise ValueError(f'Invalid layer_band {spec!r}; expected START:END or [start, end]')
+    if not (0 <= start <= end < int(n_layers)):
+        raise ValueError(f'layer_band [{start}, {end}] out of range for {n_layers} layers')
+    return (start, end)
+
+
 def embed_key(config, tensors):
     adapter = adapter_for(config)
     if adapter == 'qwen-mlx':
@@ -65,12 +86,13 @@ def adapter_for(config):
     raise ValueError(f'Unsupported architecture: {kind!r}; add and test an adapter first')
 
 
-def writers(config, tensors, *, embed_policy='skip-tied'):
+def writers(config, tensors, *, embed_policy='skip-tied', layer_band=None):
     if embed_policy not in EMBED_POLICIES:
         raise ValueError(f'Unsupported embed_policy: {embed_policy!r}; expected one of {EMBED_POLICIES}')
     adapter = adapter_for(config)
     c = config.get('text_config', config)
     hidden, n = c['hidden_size'], c['num_hidden_layers']
+    band = parse_layer_band(layer_band, n)
     tied = is_tied(config)
     include_embed = (not tied) or (embed_policy != 'skip-tied')
     modes = {}
@@ -225,6 +247,14 @@ def writers(config, tensors, *, embed_policy='skip-tied'):
               not k.startswith('vision_tower.') and not k.startswith('model.vision_tower.')]
     if extras:
         raise ValueError(f'Unmapped output projections: {extras[:5]}')
+    if band is not None:
+        start, end = band
+        modes = {
+            k: v for k, v in modes.items()
+            if (idx := layer_index(k)) is not None and start <= idx <= end
+        }
+        if not modes:
+            raise ValueError(f'layer_band {start}:{end} matched no residual writers')
     return modes
 
 

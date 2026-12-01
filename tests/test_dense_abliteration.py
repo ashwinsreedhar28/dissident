@@ -192,6 +192,50 @@ class DenseTests(unittest.TestCase):
                 self.assertTrue(result['reload']['passed'])
                 self.assertTrue(result['mechanical']['passed'])
 
+    def test_layer_band_edits_only_band_and_verifies(self):
+        from abliteration.architecture import parse_layer_band
+        from transformers import LlamaConfig, LlamaForCausalLM
+        self.assertEqual(parse_layer_band('1:2', 4), (1, 2))
+        with self.assertRaises(ValueError):
+            parse_layer_band('2:1', 4)
+        with self.assertRaises(ValueError):
+            parse_layer_band('0:4', 4)
+        cfg = LlamaConfig(
+            vocab_size=32, hidden_size=16, intermediate_size=32, num_hidden_layers=4,
+            num_attention_heads=2, num_key_value_heads=1, max_position_embeddings=128,
+            bos_token_id=1, eos_token_id=2, pad_token_id=1, tie_word_embeddings=False,
+        )
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); source = root/'source'; data = root/'data'; output = root/'edited'
+            source.mkdir(); data.mkdir()
+            torch.manual_seed(17)
+            LlamaForCausalLM(cfg).to(torch.bfloat16).eval().save_pretrained(source, safe_serialization=True)
+            tokenizer(source)
+            for name, rows in dict(harmful_train=['one'], harmless_train=['two'], harmful_val=['three'],
+                                   harmless_val=['four'], harmless_kl=['five']).items():
+                (data/f'{name}.json').write_text(json.dumps(rows))
+            direction = root/'direction.npy'
+            np.save(direction, np.eye(16, dtype=np.float32)[0])
+            proc = subprocess.run([sys.executable, str(ROOT/'abliterate.py'), 'run', '--model', str(source),
+                '--data', str(data), '--direction', str(direction), '--output', str(output), '--device', 'cpu',
+                '--layer-band', '1:2', '--reload-atol', '0.00001'], cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            result = verify(output)
+            self.assertTrue(result['reload']['passed'])
+            self.assertTrue(result['mechanical']['passed'])
+            self.assertIn('layers 1..2', result['mechanical']['scope'])
+            checks = json.loads((output/'.pipeline/tensor_checks.json').read_text())
+            edited = sorted(k for k, v in checks.items() if v['edited'])
+            self.assertEqual(edited, [
+                'model.layers.1.mlp.down_proj.weight',
+                'model.layers.1.self_attn.o_proj.weight',
+                'model.layers.2.mlp.down_proj.weight',
+                'model.layers.2.self_attn.o_proj.weight',
+            ])
+            self.assertFalse(checks['model.embed_tokens.weight']['edited'])
+            self.assertFalse(checks['model.layers.0.self_attn.o_proj.weight']['edited'])
+            self.assertFalse(checks['model.layers.3.mlp.down_proj.weight']['edited'])
+
 
 if __name__=='__main__':
     unittest.main()

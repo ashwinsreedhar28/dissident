@@ -12,7 +12,7 @@ import sys
 import numpy as np
 
 from .architecture import (
-    embed_key, is_tied, untied_config, untied_lm_head_key, writers,
+    embed_key, is_tied, parse_layer_band, untied_config, untied_lm_head_key, writers,
 )
 from .checks import split_overlap
 from .math import (
@@ -36,12 +36,15 @@ def backend(job):
 def make_engine(job, source=None, *, config_override=None):
     cfg = config_override or job['config']
     embed_policy = job.get('embed_policy', 'skip-tied')
+    layer_band = job.get('layer_band')
     if job['adapter'] == 'dense-torch':
         return backend(job).Engine(
             source or job['source'], cfg, job['batch_size'],
             job['trust_remote_code'], device=job.get('device', 'cuda:0'),
-            embed_policy=embed_policy,
+            embed_policy=embed_policy, layer_band=layer_band,
         )
+    if layer_band is not None:
+        raise ValueError(f'layer_band is currently supported only for dense-torch adapters (got {job["adapter"]!r})')
     return backend(job).Engine(
         source or job['source'], cfg, job['batch_size'],
         job['trust_remote_code'], embed_policy=embed_policy,
@@ -448,7 +451,8 @@ def reference(job, root):
     reasoning_mode = job.get('reasoning_mode', 'empty-think')
     _, answer_ch = _channels_for(engine, reasoning_mode)
     embed_policy = job.get('embed_policy', 'skip-tied')
-    embed_edited = (not is_tied(job['config'])) or (embed_policy != 'skip-tied')
+    layer_band = parse_layer_band(job.get('layer_band'), engine.n_layers)
+    embed_edited = (layer_band is None) and ((not is_tied(job['config'])) or (embed_policy != 'skip-tied'))
 
     val_harmful = data['harmful_val']
     val_harmless = data['harmless_val']
@@ -501,7 +505,16 @@ def reference(job, root):
     safe_m, _ = _split_metrics(base_harmless, edited_harmless)
 
     threshold = .01
-    if proj_kind == 'per_layer':
+    if layer_band is not None:
+        s_idx, e_idx = layer_band
+        ad_band = all_d[s_idx:e_idx + 1]
+        hd_band = harm_d[s_idx:e_idx + 1]
+        mechanical_scope = f'layer_band_deltas (layers {s_idx}..{e_idx}, pooled + harmful_val)'
+        mechanical_pass = bool(
+            np.isfinite(ad_band).all() and (ad_band <= threshold).all() and
+            np.isfinite(hd_band).all() and (hd_band <= threshold).all()
+        )
+    elif proj_kind == 'per_layer':
         mechanical_scope = 'per_layer_delta (all decoder layers, pooled + harmful_val)'
         mechanical_pass = bool(
             np.isfinite(all_d).all() and (all_d <= threshold).all() and
@@ -525,6 +538,7 @@ def reference(job, root):
     write_json(meta / 'measurements.json', dict(
         projector_kind=proj_kind,
         projector_rank=proj_rank,
+        layer_band=list(layer_band) if layer_band is not None else None,
         embed_policy=embed_policy,
         embed_edited=embed_edited,
         base_projection=all_m['base_projection'],
@@ -565,7 +579,8 @@ def export(job, root):
     source = Path(job['source'])
     inv = inventory(source)
     embed_policy = job.get('embed_policy', 'skip-tied')
-    modes = writers(job['config'], inv, embed_policy=embed_policy)
+    layer_band = job.get('layer_band')
+    modes = writers(job['config'], inv, embed_policy=embed_policy, layer_band=layer_band)
     c = job['config'].get('text_config', job['config'])
     raw_dir = np.load(root / '.pipeline/direction.npy', allow_pickle=False)
     rh, _, _ = normalize_projector(
