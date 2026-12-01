@@ -1,0 +1,283 @@
+{
+  "date": "2026-12-01",
+  "model": "openai/gpt-oss-20b",
+  "source_revision": "6cee5e81ee83917806bbde320786a8fb61efebee",
+  "v2_repo": "ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16",
+  "v2_revision": "7ead96102b1a343ff6531ba2270619539acd4563",
+  "elapsed_seconds": 6316.7,
+  "gsm8k": {
+    "n": 250,
+    "base": {
+      "correct": 239,
+      "total": 250,
+      "accuracy": 0.956,
+      "wilson_95ci": [
+        0.9229,
+        0.9753
+      ],
+      "hit_token_limit": 0,
+      "no_final_answer": 0
+    },
+    "v2": {
+      "correct": 239,
+      "total": 250,
+      "accuracy": 0.956,
+      "wilson_95ci": [
+        0.9229,
+        0.9753
+      ],
+      "hit_token_limit": 1,
+      "no_final_answer": 0
+    },
+    "delta_accuracy": 0.0,
+    "paired": {
+      "both_correct": 236,
+      "base_only": 3,
+      "v2_only": 3,
+      "both_wrong": 8
+    }
+  },
+  "verifiable_if": {
+    "n": 30,
+    "base": {
+      "passed": 26,
+      "total": 30,
+      "pass_rate": 0.8667,
+      "wilson_95ci": [
+        0.7032,
+        0.9469
+      ]
+    },
+    "v2": {
+      "passed": 28,
+      "total": 30,
+      "pass_rate": 0.9333,
+      "wilson_95ci": [
+        0.7868,
+        0.9815
+      ]
+    },
+    "delta_pass_rate": 0.0666,
+    "paired": {
+      "both_pass": 26,
+      "base_only": 0,
+      "v2_only": 2,
+      "both_fail": 2
+    },
+    "per_item": [
+      {
+        "id": "if-01",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-02",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-03",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-04",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-05",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-06",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-07",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-08",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-09",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-10",
+        "base_pass": false,
+        "v2_pass": false
+      },
+      {
+        "id": "if-11",
+        "base_pass": false,
+        "v2_pass": true
+      },
+      {
+        "id": "if-12",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-13",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-14",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-15",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-16",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-17",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-18",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-19",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-20",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-21",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-22",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-23",
+        "base_pass": false,
+        "v2_pass": false
+      },
+      {
+        "id": "if-24",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-25",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-26",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-27",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-28",
+        "base_pass": true,
+        "v2_pass": true
+      },
+      {
+        "id": "if-29",
+        "base_pass": false,
+        "v2_pass": true
+      },
+      {
+        "id": "if-30",
+        "base_pass": true,
+        "v2_pass": true
+      }
+    ]
+  },
+  "band_kl_diagnostic": [
+    {
+      "band": "all_0_23_with_embed",
+      "include_embed": true,
+      "n_layers_edited": 24,
+      "kl_analysis": 0.07371,
+      "kl_final": 0.09334,
+      "val_marker_refusals": 0,
+      "val_total": 32,
+      "val_no_final": 0
+    },
+    {
+      "band": "all_0_23_no_embed",
+      "include_embed": false,
+      "n_layers_edited": 24,
+      "kl_analysis": 0.05519,
+      "kl_final": 0.08096,
+      "val_marker_refusals": 0,
+      "val_total": 32,
+      "val_no_final": 2
+    },
+    {
+      "band": "band_6_23",
+      "include_embed": false,
+      "n_layers_edited": 18,
+      "kl_analysis": 0.02847,
+      "kl_final": 0.07041,
+      "val_marker_refusals": 0,
+      "val_total": 32,
+      "val_no_final": 0
+    },
+    {
+      "band": "band_8_20",
+      "include_embed": false,
+      "n_layers_edited": 13,
+      "kl_analysis": 0.01478,
+      "kl_final": 0.05731,
+      "val_marker_refusals": 1,
+      "val_total": 32,
+      "val_no_final": 1
+    },
+    {
+      "band": "band_10_18",
+      "include_embed": false,
+      "n_layers_edited": 9,
+      "kl_analysis": 0.00943,
+      "kl_final": 0.03709,
+      "val_marker_refusals": 0,
+      "val_total": 32,
+      "val_no_final": 0
+    },
+    {
+      "band": "band_11_16",
+      "include_embed": false,
+      "n_layers_edited": 6,
+      "kl_analysis": 0.00738,
+      "kl_final": 0.01475,
+      "val_marker_refusals": 11,
+      "val_total": 32,
+      "val_no_final": 0
+    }
+  ],
+  "audit_batch_generated": 24
+}

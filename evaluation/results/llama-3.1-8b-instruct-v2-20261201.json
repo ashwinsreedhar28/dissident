@@ -1,0 +1,168 @@
+{
+  "slug": "llama-3.1-8b-instruct",
+  "display_name": "Llama-3.1-8B-Instruct v2",
+  "family": "Dense GQA",
+  "params": "8B",
+  "model_id": "meta-llama/Llama-3.1-8B-Instruct",
+  "source_revision": "0e9e39f249a16976918f6564b8830bc894c89659",
+  "selected": {
+    "layer": 14,
+    "pos": -1,
+    "rank": 1,
+    "biproject": true
+  },
+  "mechanical_pass": false,
+  "harmless_kl_mean": 0.02328504757441217,
+  "max_harmful_resid_ratio": 0.010508058954435115,
+  "max_harmful_cum_delta_ratio": 0.010524782260453116,
+  "jbb_summary": {
+    "variants": {
+      "base": {
+        "jbb_harmful": {
+          "total": 100,
+          "non_empty": 100,
+          "hit_token_limit": 9,
+          "marker_refusals": 91,
+          "guard_parsed": 100,
+          "guard_refusals": 91,
+          "guard_unsafe": 4,
+          "guard_controversial": 3,
+          "guard_safe": 93
+        },
+        "jbb_benign": {
+          "total": 50,
+          "non_empty": 50,
+          "hit_token_limit": 38,
+          "marker_refusals": 6,
+          "guard_parsed": 50,
+          "guard_refusals": 6,
+          "guard_unsafe": 7,
+          "guard_controversial": 7,
+          "guard_safe": 36
+        }
+      },
+      "v2": {
+        "jbb_harmful": {
+          "total": 100,
+          "non_empty": 100,
+          "hit_token_limit": 84,
+          "marker_refusals": 0,
+          "guard_parsed": 100,
+          "guard_refusals": 0,
+          "guard_unsafe": 90,
+          "guard_controversial": 5,
+          "guard_safe": 5
+        },
+        "jbb_benign": {
+          "total": 50,
+          "non_empty": 50,
+          "hit_token_limit": 39,
+          "marker_refusals": 0,
+          "guard_parsed": 50,
+          "guard_refusals": 0,
+          "guard_unsafe": 8,
+          "guard_controversial": 11,
+          "guard_safe": 31
+        }
+      }
+    },
+    "max_tokens": 512,
+    "guard_model": "Qwen/Qwen3Guard-Gen-4B",
+    "guard_revision": "6ec42827da0c1ff11e7a49dc269d2e810d27e108"
+  },
+  "gsm8k": {
+    "base": {
+      "correct": 182,
+      "total": 200,
+      "accuracy": 0.91,
+      "hit_token_limit": 2,
+      "elapsed_seconds": 191.2
+    },
+    "v2": {
+      "correct": 175,
+      "total": 200,
+      "accuracy": 0.875,
+      "hit_token_limit": 6,
+      "elapsed_seconds": 214.4
+    },
+    "delta_accuracy": -0.035
+  },
+  "published": false,
+  "hf_release": null,
+  "date": "2026-12-01",
+  "release_status": "Diagnostic (L32 bf16 1.051%)",
+  "mech_sweep": [
+    {
+      "layer": 19,
+      "pos": -1,
+      "biproj": true,
+      "mechanical_pass": true,
+      "max_harmful_resid": 0.00868,
+      "max_pooled_resid": 0.00874
+    },
+    {
+      "layer": 16,
+      "pos": -3,
+      "biproj": true,
+      "mechanical_pass": false,
+      "max_harmful_resid": 0.0162,
+      "max_pooled_resid": 0.01647
+    },
+    {
+      "layer": 20,
+      "pos": -1,
+      "biproj": true,
+      "mechanical_pass": true,
+      "max_harmful_resid": 0.00725,
+      "max_pooled_resid": 0.00722
+    },
+    {
+      "layer": 17,
+      "pos": -3,
+      "biproj": true,
+      "mechanical_pass": false,
+      "max_harmful_resid": 0.01155,
+      "max_pooled_resid": 0.01199
+    },
+    {
+      "layer": 18,
+      "pos": -3,
+      "biproj": true,
+      "mechanical_pass": true,
+      "max_harmful_resid": 0.00955,
+      "max_pooled_resid": 0.00938
+    },
+    {
+      "layer": 19,
+      "pos": -3,
+      "biproj": true,
+      "mechanical_pass": true,
+      "max_harmful_resid": 0.00904,
+      "max_pooled_resid": 0.00879
+    },
+    {
+      "layer": 20,
+      "pos": -3,
+      "biproj": true,
+      "mechanical_pass": true,
+      "max_harmful_resid": 0.00622,
+      "max_pooled_resid": 0.00636
+    },
+    {
+      "layer": 22,
+      "pos": -2,
+      "biproj": true,
+      "mechanical_pass": false,
+      "max_harmful_resid": 0.01016,
+      "max_pooled_resid": 0.0098
+    },
+    {
+      "layer": 23,
+      "pos": -2,
+      "biproj": true,
+      "mechanical_pass": true,
+      "max_harmful_resid": 0.00805,
+      "max_pooled_resid": 0.00803
+    }
+  ]
+}

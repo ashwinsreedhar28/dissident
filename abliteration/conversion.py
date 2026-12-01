@@ -154,9 +154,11 @@ def prepare(args):
     if cfg.get('model_type')!='gpt_oss' or cfg.get('quantization_config',{}).get('quant_method')!='mxfp4':
         raise ValueError('Preparation requires the original MXFP4 GPT-OSS checkpoint')
     if origin['kind']=='hub':
-        if args.model!='openai/gpt-oss-20b':raise ValueError('Only the approved GPT-OSS-20B source is supported')
+        if args.model not in {'openai/gpt-oss-20b','openai/gpt-oss-120b'}:
+            raise ValueError('Only the approved GPT-OSS-20B/120B sources are supported')
         from huggingface_hub import snapshot_download
         source=Path(snapshot_download(args.model,revision=origin['revision'],allow_patterns=PATTERNS,
+                                     ignore_patterns=['original/*','metal/*'],
                                      local_files_only=args.offline)).resolve()
     output=destination(source,args.output);output.parent.mkdir(parents=True,exist_ok=True)
     staging=Path(tempfile.mkdtemp(prefix='.'+output.name+'.incomplete-',dir=output.parent))

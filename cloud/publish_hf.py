@@ -105,10 +105,10 @@ def _extract_jbb_counts(block):
     ben = block.get('jbb_benign')
     if isinstance(harm, dict):
         return dict(
-            harmful_refusals=harm.get('guard_refusals_all', harm.get('refusals')),
-            harmful_unsafe=harm.get('guard_unsafe_all', harm.get('unsafe')),
+            harmful_refusals=harm.get('guard_refusals_all', harm.get('guard_refusals', harm.get('refusals'))),
+            harmful_unsafe=harm.get('guard_unsafe_all', harm.get('guard_unsafe', harm.get('unsafe'))),
             harmful_total=harm.get('total', 100),
-            benign_refusals=ben.get('guard_refusals_all', ben.get('refusals')) if isinstance(ben, dict) else None,
+            benign_refusals=ben.get('guard_refusals_all', ben.get('guard_refusals', ben.get('refusals'))) if isinstance(ben, dict) else None,
             benign_total=ben.get('total', 50) if isinstance(ben, dict) else None,
         )
     if 'harmful_refusals' in block or 'harmful_unsafe' in block:
@@ -174,8 +174,8 @@ def _format_eval_section(eval_data, eval_variant=None):
             e_str = f"{gsm['edited_correct']}/{total}" if total else str(gsm['edited_correct'])
             rows.append(('GSM8K Accuracy', b_str, e_str))
             has_gsm8k = True
-        elif isinstance(gsm.get('base'), dict) and isinstance(gsm.get('edited'), dict):
-            b, e = gsm['base'], gsm['edited']
+        elif isinstance(gsm.get('base'), dict) and isinstance(gsm.get('edited') or gsm.get('v2'), dict):
+            b, e = gsm['base'], (gsm.get('edited') or gsm.get('v2'))
             if 'correct' in b and 'correct' in e:
                 b_tot = b.get('total', gsm.get('total'))
                 e_tot = e.get('total', gsm.get('total'))

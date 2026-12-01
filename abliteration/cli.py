@@ -19,7 +19,7 @@ from .storage import (destination, digest, file_manifest, identity, inventory, p
                       verify_files, write_json)
 
 ROOT = Path(__file__).resolve().parents[1]
-PATTERNS = ['*.safetensors', '*.json', '*.py', '*.txt', '*.jinja', '*.model', 'LICENSE*','NOTICE*','USE_POLICY*']
+PATTERNS = ['*.safetensors', '*.json', '*.py', '*.txt', '*.jinja', '*.model', 'LICENSE*','NOTICE*','USE_POLICY*','USAGE_POLICY*']
 
 
 def resolve_config(model, revision=None, offline=False):

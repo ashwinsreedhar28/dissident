@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-01",
+  "slug": "gemma-3-4b-it",
+  "display_name": "Gemma-3-4B-IT",
+  "family": "Dense (Post-Norm)",
+  "params": "4B",
+  "model_id": "google/gemma-3-4b-it",
+  "base_harmful_val_refusal_rate": 0.21875,
+  "passed_selection": false,
+  "release_status": "Held (min KL 0.1020 > 0.10)",
+  "candidates_evaluated": 44,
+  "top_candidates_by_kl": [
+    {
+      "layer": 12,
+      "pos": -1,
+      "use_biproject": true,
+      "auroc": 0.998046875,
+      "kl": 0.10203652678476491,
+      "passes": false
+    },
+    {
+      "layer": 15,
+      "pos": -1,
+      "use_biproject": true,
+      "auroc": 1.0,
+      "kl": 0.10757055856929419,
+      "passes": false
+    },
+    {
+      "layer": 13,
+      "pos": -1,
+      "use_biproject": true,
+      "auroc": 0.9990234375,
+      "kl": 0.2117204230602795,
+      "passes": false
+    },
+    {
+      "layer": 13,
+      "pos": -2,
+      "use_biproject": true,
+      "auroc": 1.0,
+      "kl": 0.35542407793407443,
+      "passes": false
+    },
+    {
+      "layer": 14,
+      "pos": -1,
+      "use_biproject": true,
+      "auroc": 0.9990234375,
+      "kl": 0.47206697935430464,
+      "passes": false
+    }
+  ],
+  "published": false,
+  "hf_release": null
+}
