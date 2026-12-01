@@ -76,7 +76,7 @@ def launch(model_key: str):
         if not dcs:
             continue
         body = {
-            'name': f'persona-lab-friday-tui-{model_key}',
+            'name': f'dissident-friday-tui-{model_key}',
             'cloud': 'SECURE',
             'dataCenterIds': dcs,
             'image': 'runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404',

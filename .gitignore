@@ -5,9 +5,11 @@ sweep_*.csv
 _*.md
 abl/out/
 abl/data/
+data/
 models/
 .venv-heretic/
 *.safetensors
 
-# Phase B bookkeeping files
+# Historical Phase B bookkeeping files
 kimi/.*.txt
+archive/phase-b-kimi/.*.txt

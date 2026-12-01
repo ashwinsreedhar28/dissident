@@ -7,7 +7,8 @@ import unittest
 import numpy as np
 
 from tools.audit_splits import audit
-from research_checks import fingerprint, provenance, split_overlap, unit_direction
+from abliteration.checks import fingerprint, provenance, split_overlap
+from abliteration.math import unit_direction
 
 
 class ResearchChecksTest(unittest.TestCase):

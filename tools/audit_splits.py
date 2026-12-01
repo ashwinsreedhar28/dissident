@@ -13,7 +13,7 @@ import argparse
 import json
 from pathlib import Path
 
-from research_checks import file_hash, split_overlap
+from abliteration.checks import file_hash, split_overlap
 
 
 def audit(data):

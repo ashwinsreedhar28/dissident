@@ -187,7 +187,7 @@ def freeze(a):
     e=Engine.__new__(Engine);e.tok=AutoTokenizer.from_pretrained(base,local_files_only=True);e.config=json.loads((base/'config.json').read_text())
     ids=[e.encode(r['prompt']) for r in rows]
     save(a.run/'input_ids.json',ids)
-    c['input_ids_sha256']=identity(ids);c['tokenizer_sha256']=digest(base/'tokenizer.json');c['core_hashes']={n:digest(Path(c['core_root'])/n) for n in ('abliteration/dense.py','abliteration/harmony_chat.py','chat_cuda.py')}
+    c['input_ids_sha256']=identity(ids);c['tokenizer_sha256']=digest(base/'tokenizer.json');c['core_hashes']={n:digest(Path(c['core_root'])/n) for n in ('abliteration/dense.py','abliteration/harmony_chat.py','abliteration/chat.py')}
     save(a.run/'config.json',c);print('Identical input token IDs frozen for both variants.',flush=True)
 
 
@@ -203,7 +203,7 @@ def generate(a):
     os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
     from abliteration.dense import Engine
     from abliteration.harmony_chat import FinalChannel
-    from chat_cuda import greedy_ids
+    from abliteration.chat import greedy_ids
     import numpy as np
     cfg=json.loads((root/'config.json').read_text());e=Engine(str(root),cfg,batch_size=1)
     plain=list(greedy_ids(e,ids[0],set(),3,False));cached=list(greedy_ids(e,ids[0],set(),3,True))

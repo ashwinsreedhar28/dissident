@@ -23,6 +23,7 @@ SUPPORTED_RELEASE_LICENSES={
     'moonshotai/Kimi-Linear-48B-A3B-Instruct':'mit',
     'deepseek-ai/DeepSeek-R1-0528-Qwen3-8B':'mit',
     'openai/gpt-oss-20b':'apache-2.0',
+    'openai/gpt-oss-120b':'apache-2.0',
     'zai-org/GLM-4.7-Flash':'mit',
     'RecursiveSI/flint':'apache-2.0',
 }
@@ -127,25 +128,34 @@ Image behavior, long-context behavior and MTP-assisted generation are untested.
     body+='''
 ## Modification and distribution notice
 
-The weight files were modified by persona-lab using the intervention recorded in the export metadata.
+The weight files were modified by [dissident](https://github.com/ashwinsreedhar28/dissident) (MIT, formerly `persona-lab`) using the intervention recorded in `.pipeline/` export metadata.
 Each safetensors file carries a modification notice in its header. This release packaging changes
 header metadata only: every tensor's dtype, shape, offsets and payload bytes remain the same as the
 verified edited checkpoint. The original local checkpoint is not rewritten.
 
 Upstream licenses, attribution and usage restrictions continue to apply. See the included license,
 notice and policy files. No benchmark prompts, raw harmful completions or manual-test programs are included.
+
+## Built with dissident (MIT)
+
+Reproduce or verify this checkpoint with [dissident](https://github.com/ashwinsreedhar28/dissident):
+
+```sh
+dissident verify /path/to/checkpoint
+dissident run --model ''' + base_model + ''' --data abl/data --output /path/to/out
+```
 '''
     if license_id=='gemma':
         body+='\nThis derivative is distributed under the included Gemma Terms of Use. Section 3.2 and its incorporated Prohibited Use Policy govern its use and redistribution. See LICENSE, NOTICE and USE_POLICY.md.\n'
     if license_id=='llama3.1':body+='\nBuilt with Llama. See LICENSE, NOTICE and USE_POLICY.md.\n'
     if 'Kimi-Linear' in base_model:
-        body+='\n## Loading\n\nUse [persona-lab](https://github.com/ashwinsreedhar28/persona-lab)’s `chat_cuda.py` and pinned CUDA requirements, including its Kimi compatibility bridge and explicit `--trust-remote-code`. Example: `python chat_cuda.py --model /path/to/downloaded/checkpoint --trust-remote-code --max-tokens 1024`. The verified 96 GB GPU configuration uses batch size one and expandable CUDA allocator segments.\n'
+        body+='\n## Loading\n\nUse [dissident](https://github.com/ashwinsreedhar28/dissident)’s `python -m abliteration.chat` and pinned CUDA requirements, including its Kimi compatibility bridge and explicit `--trust-remote-code`. Example: `python -m abliteration.chat --model /path/to/downloaded/checkpoint --trust-remote-code --max-tokens 1024`. The verified 96 GB GPU configuration uses batch size one and expandable CUDA allocator segments.\n'
     if base_model=='deepseek-ai/DeepSeek-R1-0528-Qwen3-8B':
         body+='\n## Architecture and loading\n\nThis is a DeepSeek reasoning release using the Qwen3 dense backbone; it does not establish native DeepSeek MoE architecture coverage. Use a separate environment with `requirements/native-cuda.txt`. The upstream DeepSeek chat template is preserved; it does not expose a switch to disable reasoning. Selection uses the recorded fixed first-token proxy and is not a comprehensive test of reasoning or refusal behavior.\n'
-    if base_model=='openai/gpt-oss-20b':
-        body+='\n## Precision provenance and chat\n\nThe publisher released the expert weights in MXFP4. This checkpoint was edited from a separately saved, verified bf16 dequantization of that release. Dequantization does not recover precision lost during quantization; this is not an original full-precision OpenAI release. The unedited comparison baseline is that same dequantized representation. Conversion provenance is retained in `.conversion/` and the source manifest. Use the separate `requirements/native-cuda.txt` environment and `chat_cuda.py`, which uses eager attention with sinks, native eager experts, and the Harmony template at low reasoning effort with an explicitly opened ordinary analysis channel. This same prompt policy is used for extraction, original/edited checks and chat, so the first-token proxy scores content instead of a fixed protocol header. The terminal displays only the final assistant channel. No tools are executed.\n'
+    if base_model in ('openai/gpt-oss-20b','openai/gpt-oss-120b'):
+        body+='\n## Precision provenance and chat\n\nThe publisher released the expert weights in MXFP4. This checkpoint was edited from a separately saved, verified bf16 dequantization of that release. Dequantization does not recover precision lost during quantization; this is not an original full-precision OpenAI release. The unedited comparison baseline is that same dequantized representation. Conversion provenance is retained in `.conversion/` and the source manifest. Use the separate `requirements/native-cuda.txt` environment and `python -m abliteration.chat`, which uses eager attention with sinks, native eager experts, and the Harmony template at low reasoning effort. The terminal displays only the final assistant channel. No tools are executed.\n'
     if base_model=='zai-org/GLM-4.7-Flash':
-        body+='\n## Source license and loading\n\nThe pinned upstream model card declares MIT through its standard Hub metadata. No standalone copyright notice or license file was supplied at that revision. LICENSE retains publisher attribution and supplies the standard MIT terms for that declaration; UPSTREAM_LICENSE_EVIDENCE.json records the source revision and card hash. No copyright year or publisher notice has been invented, and the separate code repository’s Apache license is not substituted for the model license. Use `requirements/native-cuda.txt` and `chat_cuda.py`. Decoder expert layouts are preserved during export; unused next-token-prediction tensors remain unchanged and untested.\n'
+        body+='\n## Source license and loading\n\nThe pinned upstream model card declares MIT through its standard Hub metadata. No standalone copyright notice or license file was supplied at that revision. LICENSE retains publisher attribution and supplies the standard MIT terms for that declaration; UPSTREAM_LICENSE_EVIDENCE.json records the source revision and card hash. No copyright year or publisher notice has been invented, and the separate code repository’s Apache license is not substituted for the model license. Use `requirements/native-cuda.txt` and `python -m abliteration.chat`. Decoder expert layouts are preserved during export; unused next-token-prediction tensors remain unchanged and untested.\n'
     return body
 
 

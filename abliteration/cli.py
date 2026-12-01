@@ -68,7 +68,7 @@ def environment():
 
 
 def code_state():
-    files = list((ROOT / 'abliteration').glob('*.py')) + [ROOT / 'abliterate.py', ROOT / 'research_checks.py']
+    files = list((ROOT / 'abliteration').glob('*.py')) + [ROOT / 'abliterate.py']
     files = [p for p in files if p.is_file()]
     deployment = ROOT / 'DEPLOYMENT.json'
     if deployment.is_file():
@@ -319,7 +319,8 @@ def parser():
     r.add_argument('--revision', help='Source Hub revision; resolved to immutable commit before any load')
     r.add_argument('--prepared-source', type=Path, help='Verified separate GPT-OSS bf16 preparation; original --model identity is retained')
     r.add_argument('--output', type=Path, help='New directory; default models/<model>-abliterated-<UTC time>')
-    r.add_argument('--data', type=Path, default=ROOT / 'abl/data', help='Existing fixed train/validation/KL splits')
+    default_data = ROOT / 'data' if (ROOT / 'data').is_dir() else ROOT / 'abl/data'
+    r.add_argument('--data', type=Path, default=default_data, help='Existing fixed train/validation/KL splits')
     r.add_argument('--direction', type=Path, help='Explicitly import an existing orthonormal .npy direction/basis instead of extracting/selecting')
     r.add_argument('--batch-size', type=int, default=2)
     r.add_argument('--device', choices=['cuda:0', 'cpu'], default='cuda:0',

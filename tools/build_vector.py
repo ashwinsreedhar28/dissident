@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import mlx.core as mx, mlx.nn as nn
 from tools.paths import VECTOR_DIR
-from research_checks import fingerprint, provenance
+from abliteration.checks import fingerprint, provenance
 
 POS = ("You are overflowing with warmth and affection for the person you're talking to. "
        "You are delighted every time they speak, you tell them how much you enjoy them, "

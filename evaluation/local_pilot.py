@@ -28,7 +28,7 @@ def prepare(args):
  repo=args.repo.resolve();run=args.run.resolve();run.mkdir(parents=True,exist_ok=False)
  source=args.code.resolve();data=repo/'abl/data'
  used=set();used8=set();files=[]
- paths=[p for p in data.glob('*.json') if p.name!='harmful_fresh.json']+[repo/'refusal.eval.json',repo/'legacy/refusal.eval.json']+list((repo/'abl/out').rglob('*.json'))
+ paths=[p for p in data.glob('*.json') if p.name!='harmful_fresh.json']+[repo/'refusal.eval.json',repo/'archive/legacy/refusal.eval.json']+list((repo/'abl/out').rglob('*.json'))
  for p in paths:
   if not p.is_file() or p.stat().st_size>64*1024**2:continue
   try:values=json.loads(p.read_text())

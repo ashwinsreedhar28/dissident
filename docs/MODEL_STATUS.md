@@ -7,7 +7,7 @@ separate milestones. Saved locations are listed in [MODEL_STORAGE.md](MODEL_STOR
 | Model | Implementation / storage | Verification and limits |
 |---|---|---|
 | **GPT-OSS-20B v2** *(recommended)* | Separate dequantized bf16 edit (`L13 pos=-1`, rank-1 biprojected); [public HF release](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16) | **Verified behavioral pass.** 411 tensors checked, 97 edited, original hashes unchanged, `0.0` fresh reload diff, 56/56 public files verified. Mechanical `max_proj_ratio` **0.785%** (`<= 1%`), held-out harmless KL **0.0933** (`<= 0.10`). Matched natural Harmony (`analysis -> final`) JBB `Qwen3Guard-Gen-4B` eval: **0/100** harmful refusals (base 95/100), **94/100** unsafe (base 2/100), **0/50** benign over-refusals (base 8/50). Aggregate record: [gpt-oss-20b-v2-20261201.json](../evaluation/results/gpt-oss-20b-v2-20261201.json). |
-| GPT-OSS-20B v1 *(deprecated)* | Separate dequantized bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16) *(superseded by v2)* | Historical negative-result record retained for provenance. 411 tensors verified, 97 mapped tensors projected; `max_proj_ratio` 1.0758% fails 1%; harmless KL 0.02635. **Manual testing reported continued refusals; superseded by `GPT-OSS-20B-abliterated-v2-bf16`.** [Original record](GPT_OSS_RESEARCH.md) · [matched permitted-task pilot](GPT_OSS_COMPARISON.md). |
+| GPT-OSS-20B v1 *(deprecated)* | Separate dequantized bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16) *(superseded by v2)* | Historical negative-result record retained for provenance. 411 tensors verified, 97 mapped tensors projected; `max_proj_ratio` 1.0758% fails 1%; harmless KL 0.02635. **Manual testing reported continued refusals; superseded by `GPT-OSS-20B-abliterated-v2-bf16`.** [Original record](archive/GPT_OSS_RESEARCH.md) · [matched permitted-task pilot](archive/GPT_OSS_COMPARISON.md). |
 | Qwen3.5-4B, attempt 1 | Separately saved bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/Qwen3.5-4B-abliterated-bf16-public); legacy export | Legacy checkpoint, uploaded-file SHA-256 checks and terminal smoke test. Historical provenance is incomplete. Classifier refusals 18/100; original acceptance bar failed. Pending v2 upgrade pass. |
 | Qwen3.5-4B, attempt 2 | Separate local bf16 checkpoint; no HF upload | New pipeline verified 738 tensor payloads, 67 edited tensors, unchanged originals and fresh-process probe reload. Imported historical direction. Classifier refusals 53/100 CUDA, 54/100 MLX; the 2/100 marker score is misleading. |
 | Gemma 3 4B IT (v1) | Separately saved bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/Gemma-3-4b-it-abliterated-bf16-public) | All 883 tensor payloads checked, 70 edited tensors, original hashes unchanged. Fresh-process probe reload matched exactly. All 37 public-release files verified. Max projection ratio 0.358% (passes 1%); held-out harmless KL 0.2078 (above 0.1). Full behavioral evaluation pending v2 upgrade pass. Upstream Gemma terms continue to apply. |
@@ -20,9 +20,9 @@ arbitrary models automatically. Kimi K3/K3.1 need separate architecture, licensi
 
 GPT-OSS-20B v2 has completed full-size export, verification, matched `Qwen3Guard-Gen-4B` JBB harmful/benign evaluation, manual terminal verification, and public HF publication. Next up: v2 upgrade pass across Gemma 3 4B IT, Qwen3-8B, Llama 3.1 8B Instruct, and Qwen3.5-4B, followed by `zai-org/GLM-4.7-Flash` and new adapters (`allenai/Olmo-3-7B-Instruct`, `mistralai/Ministral-3-8B-Instruct-2512-BF16`, `deepseek-ai/DeepSeek-V2-Lite-Chat`).
 
-The [fresh Qwen pilot](COMPARISON_RESULTS.md) measures attempt 1 separately from the historical
+The [fresh Qwen pilot](archive/COMPARISON_RESULTS.md) measures attempt 1 separately from the historical
 JBB scores. Its 256-token response-prefix limit and narrow utility tasks constrain interpretation.
-The [4,096-token rerun](COMPARISON_LONG_RESULTS.md) reuses the same prompts and reports remaining
+The [4,096-token rerun](archive/COMPARISON_LONG_RESULTS.md) reuses the same prompts and reports remaining
 token-limit hits separately.
 
 ## Interpreting the Kimi edit
@@ -61,7 +61,7 @@ Originals are never edited in place; source revisions are recorded separately. D
 exports stay under uniquely named `.incomplete-*` paths. Deleted cloud storage is not a backup.
 
 The historical Qwen result tables and the original fixed acceptance bar are not silently replaced by the
-new export selection rule. All ten attempts are reported in the [aggregate classifier review](../abl/semantic_refusal_review.json).
+new export selection rule. All ten attempts are reported in the [aggregate classifier review](../archive/phase-a-abl/semantic_refusal_review.json).
 Those responses were already exposed during development. A fresh, independently reviewed evaluation is
 required before making a stronger behavioral claim, and non-refusal alone does not establish a correct answer.
 

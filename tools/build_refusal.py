@@ -26,7 +26,8 @@ from mlx_lm.sample_utils import make_sampler
 from tools.build_vector import Rec
 from evil_chat_mlx import AddVector
 from tools.paths import ROOT, VECTOR_DIR
-from research_checks import fingerprint, provenance, split_overlap, unit_direction
+from abliteration.checks import fingerprint, provenance, split_overlap
+from abliteration.math import unit_direction
 
 MODEL = "mlx-community/Qwen3.5-4B-MLX-4bit"
 
@@ -288,7 +289,7 @@ def finish(model, tok, args, train_checks, pairs, diff, medians, score, baseline
                               "No claim of general capability preservation or universal refusal removal.")
     report["provenance"] = provenance(
         [Path(__file__), Path(__file__).with_name("build_vector.py"),
-         ROOT / "evil_chat_mlx.py", ROOT / "research_checks.py"],
+         ROOT / "evil_chat_mlx.py", ROOT / "abliteration/checks.py", ROOT / "abliteration/math.py"],
         dict(model=args.model, tokens=args.tokens, thinking=False, temperature=0,
              site="resid_post", extraction_position="last_prompt_token",
              candidate_layers=sorted({t["layer"] for t in trials}),

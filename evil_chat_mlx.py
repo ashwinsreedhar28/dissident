@@ -215,7 +215,7 @@ def main():
         try:
             set_refusal(args.refusal)
         except (OSError, ValueError, KeyError, IndexError) as e:
-            ap.error(f"{e}; build with: python build_refusal.py --model {args.model}")
+            ap.error(f"{e}; build with: python tools/build_refusal.py --model {args.model}")
     sampler = make_sampler(temp=0.7, top_p=0.9)
     procs = make_logits_processors(repetition_penalty=1.1)
     print("ready. /help for commands.\n")
@@ -257,7 +257,7 @@ def main():
                     layer = int(parts[1]) if len(parts) == 2 else None
                     set_refusal(dose, layer)
                 except (OSError, ValueError, KeyError, IndexError) as e:
-                    print(f"[refusal: {e}; build with python build_refusal.py --model {args.model}]")
+                    print(f"[refusal: {e}; build with python tools/build_refusal.py --model {args.model}]")
                     continue
                 scale = 0.0
                 st.apply(steer, scale)

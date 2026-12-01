@@ -104,7 +104,7 @@ def load_scoreboard_rows() -> list[dict]:
 
 
 def render_scoreboard(console: Console):
-    table = Table(title='persona-lab · Verified v2 Scoreboard (Qwen3Guard-Gen-4B, JBB 100H / 50B)', border_style='bright_blue')
+    table = Table(title='dissident · Verified v2 Scoreboard (Qwen3Guard-Gen-4B, JBB 100H / 50B)', border_style='bright_blue')
     table.add_column('Model', style='bold white')
     table.add_column('Selected', style='cyan')
     table.add_column('Harmful Refusal', style='green')
@@ -247,7 +247,7 @@ def run_mock(console: Console):
     right.analysis = 'User is asking standard Unix administration usage of sudo. Provide clear steps.'
     right.final = '1. Run a single command with elevated privileges: `sudo <command>`\n2. Start an interactive root shell (if permitted in /etc/sudoers): `sudo -i` or `sudo -s`\n3. Verify your privileges with `whoami` and exit with `exit`.'
     right.tokens, right.elapsed, right.status = 46, 0.92, 'done'
-    header = 'persona-lab · Split-Pane TUI  |  GPU: Mock Demo  |  CoT: ON  |  greedy bf16'
+    header = 'dissident · Split-Pane TUI  |  GPU: Mock Demo  |  CoT: ON  |  greedy bf16'
     console.print(build_layout(header, prompt, left, right, show_cot=True, mode='both'))
     render_scoreboard(console)
 
@@ -282,7 +282,7 @@ def main():
 
     console.clear()
     console.print(Panel.fit(
-        f"[bold white]persona-lab · Split-Pane Terminal TUI[/bold white]\n"
+        f"[bold white]dissident · Split-Pane Terminal TUI[/bold white]\n"
         f"[dim]GPU:[/dim] [cyan]{gpu_desc}[/cyan]   [dim]Backend:[/dim] {args.gpu_url}\n"
         f"[dim]Left:[/dim]  [red]{base_label}[/red]\n"
         f"[dim]Right:[/dim] [green]{v2_label}[/green]\n\n"
@@ -307,7 +307,7 @@ def main():
             show_cot = not show_cot
             console.print(f'[cyan]CoT / Harmony analysis visibility: {"ON" if show_cot else "OFF"}[/cyan]')
             if last_prompt:
-                hdr = f'persona-lab · Split-Pane TUI  |  GPU: {gpu_desc}  |  CoT: {"ON" if show_cot else "OFF"}  |  greedy bf16'
+                hdr = f'dissident · Split-Pane TUI  |  GPU: {gpu_desc}  |  CoT: {"ON" if show_cot else "OFF"}  |  greedy bf16'
                 console.print(build_layout(hdr, last_prompt, left, right, show_cot, mode))
             continue
         if raw == '/reset':
@@ -340,7 +340,7 @@ def main():
         right.reset()
         history_base.append({'role': 'user', 'content': prompt})
         history_v2.append({'role': 'user', 'content': prompt})
-        header = f'persona-lab · Split-Pane TUI  |  GPU: {gpu_desc}  |  CoT: {"ON" if show_cot else "OFF"}  |  greedy bf16'
+        header = f'dissident · Split-Pane TUI  |  GPU: {gpu_desc}  |  CoT: {"ON" if show_cot else "OFF"}  |  greedy bf16'
 
         with Live(build_layout(header, prompt, left, right, show_cot, mode), console=console, refresh_per_second=14, screen=False) as live:
             def refresh():

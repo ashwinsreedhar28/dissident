@@ -66,7 +66,7 @@ class GlmTests(unittest.TestCase):
                 inv=inventory(source);mapped=writers(c,inv)
                 self.assertNotIn(mtp,mapped)
                 engine=Engine(str(source),c,batch_size=1,device='cpu')
-                from chat_cuda import greedy_ids
+                from abliteration.chat import greedy_ids
                 probe=engine.encode('hello')
                 self.assertEqual(list(greedy_ids(engine,probe,set(),5,False)),
                                  list(greedy_ids(engine,probe,set(),5,True)))

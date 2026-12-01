@@ -7,7 +7,7 @@ import unittest
 
 import numpy as np
 
-from chat_cuda import checked_job,greedy_ids
+from abliteration.chat import checked_job,greedy_ids
 from abliteration.storage import digest,identity
 
 

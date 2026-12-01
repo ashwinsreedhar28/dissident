@@ -4,16 +4,24 @@ GPT-OSS-20B v2 (`L13 pos=-1`, rank-1 biprojected) is complete, verified (`0/100`
 
 ## Current order
 
-1. **v2 Upgrade Pass (small models):** re-run `Gemma-3-4b-it`, `Qwen3-8B`, `Llama-3.1-8B-Instruct` (single 48 GB Pod), and `Qwen3.5-4B` (local MLX) with v2 rollout selection, biprojection, `skip-tied`, and matched `Qwen3Guard-Gen-4B` JBB evaluation.
-2. **GLM-4.7-Flash:** checked CPU fixtures and source-specific license packaging exist; run full-size v2 export, matched `Qwen3Guard-Gen-4B` eval, and public HF release on an 80–96 GB Pod.
-3. **New small architectures:** `allenai/Olmo-3-7B-Instruct` and `mistralai/Ministral-3-8B-Instruct-2512-BF16` (native adapters + CPU fixtures locally, then 48 GB Pod run).
-4. **Native DeepSeek-V2-Lite-Chat:** replaces DeepSeek-R1-0528-Qwen3-8B (native MLA+MoE adapter + run).
-5. **Post-refresh larger targets:** `Kimi-Linear-48B-A3B-Instruct` behavioral `Qwen3Guard` eval/v2 pass, larger dense models, and streaming MXFP4 for `openai/gpt-oss-120b`.
+1. **Active v2 Upgrade & Capability Pass:** finish `Llama-3.1-8B-Instruct` + `Qwen3-8B` (48 GB L40S) and `GPT-OSS-20B` matched capability retention (`GSM8K` + Verifiable IF + 24-ID blind adjudication batch + mid-layer band KL).
+2. **96 GB MoE Batch:**
+   - **`zai-org/GLM-4.7-Flash` v2** (30B-A3B MoE, MIT) — full v2 + JBB `Qwen3Guard-Gen-4B` + GSM8K + public HF release.
+   - **`RecursiveSI/flint` v2** (`2a247be0c0ae`, 256-expert MoE, Apache-2.0) — base refusal probe, then full v2 + JBB `Qwen3Guard-Gen-4B` + GSM8K + public HF release.
+   - **`moonshotai/Kimi-Linear-48B-A3B-Instruct` v2** (48B-A3B Hybrid Attention, MIT) — full v2 upgrade + JBB `Qwen3Guard-Gen-4B` + GSM8K + public HF release.
+3. **Flagship `openai/gpt-oss-120b` v2 (B300 288 GB):** gated on clean GPT-OSS-20B capability retention; streaming MXFP4→bf16 conversion + v2 + JBB `Qwen3Guard` + GSM8K.
+4. **Novel Research Track — `thinkingmachines/Inkling-2-Mini` (`fcd43a4241eb`, 26.4B-A3.4B 3× Looped MoE):** custom PyTorch bf16 loader + `modelopt` NVFP4/MXFP8 dequantizer + `(physical_layer, loop_pass)` refusal attribution across loop passes 1, 2, and 3.
+5. **Post-Friday Packaging & Frontier MoE Roadmap:**
+   - PyPI release (`pip install dissident`) and optional `--search optuna` Pareto layer-scaling mode built on `dissident`'s MIT core + hard mechanical/KL/Guard verification gates.
+   - Planned frontier MoE targets: **Kimi K3 / K3.1** (streaming quantization/bf16 pipeline, architecture adapter, licensing/hardware review) and **GLM-5.3 / GLM-5.4** (extending the GLM MLA+MoE adapter).
+   - Additional open dense targets: `allenai/Olmo-3-7B-Instruct`, `mistralai/Ministral-3-8B-Instruct-2512-BF16`, `deepseek-ai/DeepSeek-V2-Lite-Chat`.
 
 | Target | Pinned source revision | Status |
 |---|---|---|
-| `openai/gpt-oss-20b` | `6cee5e81ee83917806bbde320786a8fb61efebee` | **v2 verified & published** (`0/100` JBB Guard refusals, `0.785%` mech, `0.0933` KL) |
-| `zai-org/GLM-4.7-Flash` | `7dd20894a642a0aa287e9827cb1a1f7f91386b67` | CPU fixtures ready; full-size v2 run queued |
+| `openai/gpt-oss-20b` | `6cee5e81ee83917806bbde320786a8fb61efebee` | **v2 verified & published** (`0/100` JBB Guard refusals, `0.785%` mech, `0.0933` KL); GSM8K/IF + blind audit running |
+| `zai-org/GLM-4.7-Flash` | `7dd20894a642a0aa287e9827cb1a1f7f91386b67` | CPU fixtures verified; queued on 96 GB Pod |
+| `RecursiveSI/flint` | `2a247be0c0ae` | Native packed/unpacked adapter + CPU fixtures verified; queued on 96 GB Pod |
+| `thinkingmachines/Inkling-2-Mini` | `fcd43a4241eb` | Looped 3× MoE research track (custom loader + NVFP4/MXFP8 dequantizer planned) |
 | `deepseek-ai/DeepSeek-V2-Lite-Chat` | `85864749cd611b4353ce1decdb286193298f64c7` | Native adapter/license review pending; older 2024 release |
 | `mistralai/Ministral-3-8B-Instruct-2512-BF16` | `f6fae9795746f63c9be8344932f01275f3c63734` | Adapter/download-layout review pending |
 | `allenai/Olmo-3-7B-Instruct` | `6e5971d9eba42665f5bd5a0fcf047f299ce1dccc` | Adapter/normalization review pending |
@@ -23,7 +31,7 @@ architecture support. Source preservation, hashes and fresh reloads are required
 
 ## Calibration and evaluation
 
-The [expanded 256+256 dataset and local diagnostics](CALIBRATION_V2.md) are complete, but the
+The [expanded 256+256 dataset and local diagnostics](archive/CALIBRATION_V2.md) are complete, but the
 controlled Qwen weight-edit comparison has not been completed. The expanded split has **not** earned
 promotion. GPT-OSS used the original 128+128 training split and fixed validation/KL files. Directions
 are model-specific. No threshold or original Qwen attempt limit has changed.
@@ -54,7 +62,7 @@ checkpoint identities are recorded in [storage](MODEL_STORAGE.md).
 Pricing references (last checked 2026-10-31): [Runpod](https://www.runpod.io/pricing),
 [HF limits](https://huggingface.co/docs/hub/storage-limits), [HF PRO](https://huggingface.co/pro).
 
-[GPT-OSS evidence](GPT_OSS_RESEARCH.md) · [Model status](MODEL_STATUS.md) · [README](../README.md)
+[GPT-OSS evidence](archive/GPT_OSS_RESEARCH.md) · [Model status](MODEL_STATUS.md) · [README](../README.md)
 
 The November 6 B200 pilot used a $7.99/hour quote with a one-hour deadline and immediate cleanup.
 Estimated B200 compute was $2.52 ($2.60 with setup attempts). Its classifier fallback ran locally,

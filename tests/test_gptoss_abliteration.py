@@ -16,7 +16,7 @@ from abliteration.conversion import verify_prepared
 from abliteration.dense import Engine,project
 from abliteration.harmony_chat import FinalChannel
 from abliteration.storage import digest
-from chat_cuda import greedy_ids
+from abliteration.chat import greedy_ids
 from tests.test_dense_abliteration import tokenizer
 
 

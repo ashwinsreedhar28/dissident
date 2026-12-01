@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dissident"
+version = "0.2.0"
+description = "Reproducible bf16 refusal-direction abliteration, mechanistic verification, and evaluation toolkit"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Ashwin Sreedhar" }]
+dependencies = [
+    "numpy>=1.26,<3",
+    "safetensors>=0.6,<1",
+    "huggingface-hub>=0.34",
+]
+
+[project.urls]
+Homepage = "https://github.com/ashwinsreedhar28/dissident"
+Repository = "https://github.com/ashwinsreedhar28/dissident"
+
+[project.optional-dependencies]
+mlx = [
+    "mlx",
+    "mlx-lm",
+    "fastapi",
+    "uvicorn",
+]
+cuda = [
+    "torch",
+    "transformers==5.21.0",
+    "accelerate>=1.10,<2",
+    "sentencepiece",
+    "protobuf",
+]
+cloud = [
+    "huggingface-hub>=0.34",
+    "requests>=2.32,<3",
+    "safetensors>=0.6,<1",
+]
+demo = [
+    "rich>=13.0",
+    "requests>=2.32,<3",
+]
+
+[project.scripts]
+dissident = "abliteration.cli:main"
+abliterate = "abliteration.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["abliteration*", "cloud*", "demo*", "evaluation*", "tools*"]

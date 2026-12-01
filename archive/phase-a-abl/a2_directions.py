@@ -9,7 +9,7 @@ import numpy as np
 
 from common import (BASE_ID, DATA, OUT, chat_ids, eoi_ids, layers, load, pad_right, peak_ram_gb, read_json,
                     recording, text_model, unembed, write_json)
-from research_checks import provenance
+from abliteration.checks import provenance
 
 
 def cache(model, tok, prompts, eoi, bs=16):

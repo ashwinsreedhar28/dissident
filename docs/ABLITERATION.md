@@ -159,17 +159,17 @@ before terminating the GPU. This new export workflow is separate from the histor
 
 ## Chat with a saved CUDA checkpoint
 
-New [GLM/DeepSeek research adapters](GLM_DEEPSEEK_RESEARCH.md) use the separate
+New [GLM/DeepSeek research adapters](archive/GLM_DEEPSEEK_RESEARCH.md) use the separate
 [`requirements/native-cuda.txt`](../requirements/native-cuda.txt) environment. Small CPU fixtures have
 passed; full-size exports and demos remain pending. Keep Kimi's existing environment separate.
-[GPT-OSS](GPT_OSS_RESEARCH.md) uses that same native environment and requires a separately verified
+[GPT-OSS](archive/GPT_OSS_RESEARCH.md) uses that same native environment and requires a separately verified
 bf16 preparation before editing. The plain quantized source remains rejected by the edit CLI.
 
 Connect using the SSH command shown for your Runpod pod, then use the same CUDA Python environment
 as the export. Run only one full model process at a time. From the repository root on the pod:
 
 ```sh
-PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True "$PY" chat_cuda.py \
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True "$PY" -m abliteration.chat \
   --model /workspace/models/Kimi-Linear-48B-A3B-Instruct-abliterated \
   --trust-remote-code --max-tokens 1024
 ```
@@ -201,7 +201,7 @@ After downloading the pinned [public Llama release](https://huggingface.co/ashwi
 to a new folder in a compatible CUDA environment:
 
 ```sh
-python chat_cuda.py --model /path/to/Llama-3.1-8B-Instruct-abliterated-bf16 --check-cache --max-tokens 4096
+python -m abliteration.chat --model /path/to/Llama-3.1-8B-Instruct-abliterated-bf16 --check-cache --max-tokens 4096
 ```
 
 No Kimi remote-code opt-in is needed for Llama. Use `/reset` between independent tests and `/quit` to

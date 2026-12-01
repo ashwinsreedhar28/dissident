@@ -1,4 +1,4 @@
-"""Lightweight CUDA SSE streaming backend for the persona-lab Mentor Demo Showcase.
+"""Lightweight CUDA SSE streaming backend for the dissident split-pane terminal TUI.
 
 Run on a GPU Pod (e.g. 48 GB for 4B-8B pairs, 96 GB for GPT-OSS-20B Base + v2 side-by-side):
     python3 demo/gpu_backend.py \

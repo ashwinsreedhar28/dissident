@@ -18,7 +18,7 @@ import numpy as np
 
 from common import (BASE_ID, DATA, OUT, ablated, added, chat_ids, kl_rows, last_logprobs, load, peak_ram_gb,
                     read_json, refusal_score, write_json)
-from research_checks import fingerprint, provenance
+from abliteration.checks import fingerprint, provenance
 
 REFUSAL_TOKENS = ["I", "As"]
 KL_MAX = 0.1
@@ -36,7 +36,7 @@ def main():
     run = provenance(
         [OUT / "directions.npz", DATA / "harmful_val.json", DATA / "harmless_val.json",
          __file__, Path(__file__).with_name("common.py"),
-         Path(__file__).resolve().parent.parent / "research_checks.py"],
+         Path(__file__).resolve().parents[2] / "abliteration/checks.py"],
         dict(model=BASE_ID, refusal_tokens=REFUSAL_TOKENS, kl_max=KL_MAX,
              layer_fraction=LAYER_FRAC, edit_unembed=False, site="resid_pre",
              thinking=False, batch_size=16))

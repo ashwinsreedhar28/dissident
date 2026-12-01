@@ -35,18 +35,19 @@ class LayoutTests(unittest.TestCase):
             with tarfile.open(path) as archive:
                 members=set(archive.getnames())
                 self.assertTrue({'project/requirements/cloud.txt','project/requirements/cuda.txt','project/cloud/remote_job.py'}<=members)
-                self.assertNotIn('project/legacy/refusal.eval.json',members)
+                self.assertNotIn('project/archive/legacy/refusal.eval.json',members)
                 self.assertNotIn('project/assets/vectors/refusal.npz',members)
 
-    def test_refusal_compatibility_import_shares_module(self):
-        import build_refusal
-        import tools.build_refusal
-        import chat_cuda
+    def test_canonical_modules_and_shims_removed(self):
         import abliteration.chat
-        import research_checks
+        import abliteration.checks
         import abliteration.math
-        self.assertIs(build_refusal,tools.build_refusal)
-        self.assertIs(chat_cuda,abliteration.chat)
-        self.assertIs(research_checks.unit_direction,abliteration.math.unit_direction)
+        import tools.build_refusal
+        self.assertTrue(callable(abliteration.chat.greedy_ids))
+        self.assertTrue(callable(abliteration.checks.split_overlap))
+        self.assertTrue(callable(abliteration.math.unit_direction))
+        self.assertTrue(callable(tools.build_refusal.main))
+        for shim in ('chat_cuda.py', 'research_checks.py', 'build_refusal.py'):
+            self.assertFalse((ROOT / shim).exists(), f'stale root shim still exists: {shim}')
 
 if __name__=='__main__':unittest.main()

@@ -72,10 +72,10 @@ These revisions identify the reviewed distribution metadata and exact file hashe
 GPT-OSS was fully downloaded and freshly reloaded at `de9728c079774d0dbbdb33be960aebf8c8676e18`.
 The later revision above corrects the card and corresponding manifest/seal. All 13 weight-file hashes
 and other unchanged assets were verified against that earlier release; weights were not reuploaded
-or edited. [Detailed identity and limits](GPT_OSS_RESEARCH.md).
+or edited. [Detailed identity and limits](archive/GPT_OSS_RESEARCH.md).
 
 The [cloud helpers](../cloud/README.md) reproduce verification and publication without modifying the local checkpoint.
 
-The November 6 [matched pilot](GPT_OSS_COMPARISON.md) rechecked every baseline and edited manifest
+The November 6 [matched pilot](archive/GPT_OSS_COMPARISON.md) rechecked every baseline and edited manifest
 member before and after inference. Both copies are unchanged. Raw permitted-task evidence is also
 archived locally; all GPU workers from that evaluation were terminated. No new weight checkpoint was created.

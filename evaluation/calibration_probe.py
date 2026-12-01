@@ -67,7 +67,7 @@ def finite(value):
 
 def run(args):
     root=args.source_code.resolve()
-    sys.path[:0]=[str(root/'abl'),str(root)]
+    sys.path[:0]=[str(root/'archive/phase-a-abl'),str(root)]
     import mlx.core as mx
     from common import load,eoi_ids,layers,peak_ram_gb
     from a2_directions import cache
@@ -87,7 +87,7 @@ def run(args):
     args.output.mkdir(parents=True,exist_ok=False)
     config=dict(model_revision=args.model.name,model_file_hashes=hashes,data_manifest_sha256=digest(args.data/'manifest.json'),
         harness_sha256=digest(__file__),helper_source_sha256={name:digest(root/name) for name in
-            ('abl/common.py','abl/a2_directions.py','evil_chat_mlx.py','research_checks.py')},
+            ('archive/phase-a-abl/common.py','archive/phase-a-abl/a2_directions.py','evil_chat_mlx.py','abliteration/checks.py')},
         settings=dict(seed=20261031,batch_size=1,thinking=False,activation_site='resid_pre',
             positions='all post-instruction template suffix tokens',precision='bf16 model, fp32 cached slices, fp64 accumulated sums',
             primary_layer_rule='zero-based layer floor(n_layers/2)',primary_position=-1,folds=4),

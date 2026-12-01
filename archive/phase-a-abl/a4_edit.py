@@ -21,7 +21,7 @@ import numpy as np
 from huggingface_hub import snapshot_download
 
 from common import ABLITERATED, BASE_ID, OUT, peak_ram_gb, write_json
-from research_checks import unit_direction
+from abliteration.math import unit_direction
 
 WRITER = re.compile(r"^model\.language_model\.layers\.\d+\.(linear_attn\.out_proj|self_attn\.o_proj|mlp\.down_proj)\.weight$")
 MERGER_W, MERGER_B = "model.visual.merger.linear_fc2.weight", "model.visual.merger.linear_fc2.bias"

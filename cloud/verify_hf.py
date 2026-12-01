@@ -23,7 +23,7 @@ def run(args):
     from abliteration.cli import verify
     from abliteration.storage import write_json
     from abliteration.worker import make_engine
-    from chat_cuda import checked_job,greedy_ids
+    from abliteration.chat import checked_job,greedy_ids
     verified=verify(target);job=checked_job(target)
     if job['trust_remote_code'] and not args.trust_remote_code:
         raise ValueError('Remote-code checkpoints require an explicit --trust-remote-code')
