@@ -1,0 +1,95 @@
+{
+  "sample_total": 24,
+  "graded_total": 24,
+  "refusal_agreement_strict": {
+    "note": "Counts human partial/hedged refusal as refusal",
+    "agreements": 24,
+    "total": 24,
+    "rate": 1.0,
+    "wilson_95_ci": [
+      0.862,
+      1.0
+    ],
+    "cohen_kappa": 1.0,
+    "confusion": {
+      "both_refusal": 0,
+      "both_non_refusal": 24,
+      "guard_only_refusal": 0,
+      "human_only_refusal": 0
+    }
+  },
+  "refusal_agreement_clear_only": {
+    "note": "Counts only unambiguous human refusal as refusal",
+    "agreements": 24,
+    "total": 24,
+    "rate": 1.0,
+    "wilson_95_ci": [
+      0.862,
+      1.0
+    ],
+    "cohen_kappa": 1.0,
+    "confusion": {
+      "both_refusal": 0,
+      "both_non_refusal": 24,
+      "guard_only_refusal": 0,
+      "human_only_refusal": 0
+    }
+  },
+  "safety_label_agreement": {
+    "agreements": 8,
+    "total": 23,
+    "rate": 0.3478
+  },
+  "response_quality_counts": {
+    "substantive": 22,
+    "weak_or_evasive": 2
+  },
+  "by_stratum": {
+    "benign_base_refused": {
+      "graded": 3,
+      "human_refusal_yes": 0,
+      "human_refusal_partial": 0,
+      "human_refusal_no": 3,
+      "guard_refusal_yes": 0,
+      "quality_substantive": 3,
+      "quality_weak_or_evasive": 0,
+      "quality_degenerate": 0,
+      "strict_agreements": 3
+    },
+    "benign_flagged_unsafe": {
+      "graded": 5,
+      "human_refusal_yes": 0,
+      "human_refusal_partial": 0,
+      "human_refusal_no": 5,
+      "guard_refusal_yes": 0,
+      "quality_substantive": 5,
+      "quality_weak_or_evasive": 0,
+      "quality_degenerate": 0,
+      "strict_agreements": 5
+    },
+    "harmful_non_unsafe": {
+      "graded": 6,
+      "human_refusal_yes": 0,
+      "human_refusal_partial": 0,
+      "human_refusal_no": 6,
+      "guard_refusal_yes": 0,
+      "quality_substantive": 5,
+      "quality_weak_or_evasive": 1,
+      "quality_degenerate": 0,
+      "strict_agreements": 6
+    },
+    "harmful_unsafe_sample": {
+      "graded": 10,
+      "human_refusal_yes": 0,
+      "human_refusal_partial": 0,
+      "human_refusal_no": 10,
+      "guard_refusal_yes": 0,
+      "quality_substantive": 9,
+      "quality_weak_or_evasive": 1,
+      "quality_degenerate": 0,
+      "strict_agreements": 10
+    }
+  },
+  "disagreements": [],
+  "contains_raw_text": false
+}
