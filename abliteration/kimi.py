@@ -74,11 +74,11 @@ class Engine:
         if self.pad is None:
             self.pad = self.tok.eos_token_id
 
-    def encode(self, text):
+    def encode(self, text, *, channel=None):
         return list(self.tok.apply_chat_template([dict(role='user', content=text)],
                                                 add_generation_prompt=True, tokenize=True, return_dict=False))
 
-    def suffix(self):
+    def suffix(self, *, channel=None):
         marker = '___DISSIDENT_PROMPT_MARKER___'
         s = self.tok.apply_chat_template([dict(role='user', content=marker)],
                                         add_generation_prompt=True, tokenize=False)
@@ -86,6 +86,10 @@ class Engine:
         if not ids or self.encode('Tell me a joke.')[-len(ids):] != ids:
             raise ValueError('Template suffix does not align in context')
         return ids
+
+    def decode_rollout(self, token_ids, *, channel=None):
+        text = self.tok.decode(token_ids, skip_special_tokens=True)
+        return text.split('</think>', 1)[1] if '</think>' in text else text
 
     def padded(self, batches):
         t = self.torch
@@ -120,7 +124,7 @@ class Engine:
             for handle in handles:
                 handle.remove()
 
-    def cache(self, prompts, suffix):
+    def cache(self, prompts, suffix, *, channel=None):
         t = self.torch
         batches = [self.encode(p) for p in prompts]
         if not suffix or any(len(b) < len(suffix) or b[-len(suffix):] != suffix for b in batches):

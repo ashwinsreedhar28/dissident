@@ -300,7 +300,7 @@ class Engine(KimiEngine):
                 w = self.params[self.paths[key]]
                 if w.data_ptr() not in seen:
                     seen.add(w.data_ptr())
-                    originals.append((w, w.detach().clone()))
+                    originals.append((w, w.detach().to('cpu', copy=True)))
             tied_head_param = self._untie_head_in_memory()
             seen_edit = set()
             for key, mode in self.modes.items():
@@ -317,7 +317,10 @@ class Engine(KimiEngine):
                 self.model.lm_head.weight = tied_head_param
                 self.tied = was_tied
             for w, original in originals:
-                w.copy_(original)
+                w.copy_(original.to(w.device))
+            del originals
+            if self.torch.cuda.is_available():
+                self.torch.cuda.empty_cache()
 
     @contextmanager
     def added(self, layer, vector):
