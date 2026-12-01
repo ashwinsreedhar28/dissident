@@ -1,18 +1,18 @@
 # Saved edited checkpoints
 
-Updated 2026-11-06. Six models have separately saved bf16 edits and public experimental HF releases.
-Qwen3.5-4B also has a second local attempt. Weight files are excluded from Git. Saved weights do not
-imply successful refusal removal; GPT-OSS manual testing reported continued refusals.
+Updated 2026-12-01. Seven public HF releases exist (six v1 experimental releases plus the verified `GPT-OSS-20B-abliterated-v2-bf16` release).
+Qwen3.5-4B also has a second local attempt. Weight files are excluded from Git.
 
 | Model / variant | Saved edited weights | Additional copies |
 |---|---|---|
+| **GPT-OSS-20B v2** *(recommended)* | [Public HF release](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16) (56 files, 41.87 GB, `apache-2.0`) | Direction, diagnostics, and aggregate JBB `Qwen3Guard` labels backed up locally (`abl/out/gptoss_v2_20261201/`); local manifest seal `44200a7e...`, distribution seal `c392d632...` |
+| GPT-OSS-20B v1 *(deprecated)* | [Public HF release](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16) (13 shards, about 41.8 GB) | Retained for negative-result provenance; superseded by v2 |
 | Qwen3.5-4B, attempt 1 | [Public HF release](https://huggingface.co/ashwin-sreedhar/Qwen3.5-4B-abliterated-bf16-public) | Mac: `models/Qwen3.5-4B-abliterated` |
 | Qwen3.5-4B, attempt 2 | Mac: `models/Qwen3.5-4B-abliterated-refusal-first-bf16` | No HF upload, per the requested storage choice; the historical folder name is not a quality ranking |
 | Gemma 3 4B IT | [Public HF release](https://huggingface.co/ashwin-sreedhar/Gemma-3-4b-it-abliterated-bf16-public) | Mac: `models/Gemma-3-4b-it-abliterated-bf16` |
 | Qwen3-8B | [Public HF release](https://huggingface.co/ashwin-sreedhar/Qwen3-8B-abliterated-bf16-public) | Earlier private HF archive |
 | Llama 3.1 8B Instruct | [Public HF release](https://huggingface.co/ashwin-sreedhar/Llama-3.1-8B-Instruct-abliterated-bf16-public) | Earlier private HF archive |
 | Kimi Linear 48B A3B Instruct | [Public HF release](https://huggingface.co/ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-bf16) (20 shards, about 98.25 GB) | Direction, hashes and reproducibility metadata backed up to the Mac; original source pinned in export metadata |
-| GPT-OSS-20B | [Public HF release](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16) (13 shards, about 41.8 GB) | Separate original/prepared/edited copies retained on the new 300 GB Runpod volume; integrity verified, behavioral efficacy not established |
 
 The project's 250 GB Runpod volume was deleted on 2026-10-30 after all five public HF backups were
 reverified. Those old weight copies and caches are gone; its approximately $17.50/month charge ended.
@@ -66,7 +66,8 @@ These revisions identify the reviewed distribution metadata and exact file hashe
 | Qwen3-8B | [`490ba3303053`](https://huggingface.co/ashwin-sreedhar/Qwen3-8B-abliterated-bf16-public/tree/490ba3303053d88596ef0b6f7ba7ec3aa9d7fe95) |
 | Llama 3.1 8B Instruct | [`26f77a1c4263`](https://huggingface.co/ashwin-sreedhar/Llama-3.1-8B-Instruct-abliterated-bf16-public/tree/26f77a1c4263664086d507768371339d80299ebc) |
 | Kimi Linear 48B A3B Instruct | [`b9f8c132f896`](https://huggingface.co/ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-bf16/tree/b9f8c132f896b5aba54f760382673c4cc191b17b) |
-| GPT-OSS-20B | [`04e4a19c216c`](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16/tree/04e4a19c216cc59b6f3f95b8323ea36e8512f9f4) |
+| GPT-OSS-20B v2 | [`7ead96102b1a`](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16/tree/7ead96102b1a343ff6531ba2270619539acd4563) |
+| GPT-OSS-20B v1 *(deprecated)* | [`cd9de2e66b23`](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16/tree/cd9de2e66b23ea7616a2d679b4873fd088dea37e) |
 
 GPT-OSS was fully downloaded and freshly reloaded at `de9728c079774d0dbbdb33be960aebf8c8676e18`.
 The later revision above corrects the card and corresponding manifest/seal. All 13 weight-file hashes

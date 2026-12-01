@@ -1,31 +1,19 @@
-# Work order and cloud budget — 2026-11-06
+# Work order and cloud budget — 2026-12-01
 
-The GPT-OSS metadata audit and November 6 [matched permitted-task pilot](GPT_OSS_COMPARISON.md)
-are complete. No second weight edit was made; other model work remains deferred.
-Its edited checkpoint is saved on public HF and the retained volume. Serialization/reload passed;
-manual testing reported continued refusals. [Completed run and diagnostic](GPT_OSS_RESEARCH.md).
+GPT-OSS-20B v2 (`L13 pos=-1`, rank-1 biprojected) is complete, verified (`0/100` JBB `Qwen3Guard-Gen-4B` refusals vs `95/100` base, `0/50` benign over-refusals, `0.785%` mechanical, `0.0933` KL), and published publicly at [`ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16`](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16).
 
 ## Current order
 
-1. **GPT-OSS diagnostic:** document the negative manual result, audit checkpoint/formatting/parsing
-   evidence and the nonspecific first-analysis-token proxy. This audit is complete; the checkpoint is unchanged.
-2. **GLM-4.7-Flash:** checked CPU fixtures and source-specific license packaging exist; full-size
-   conversion/edit, save, upload and validation remain pending.
-3. **Native DeepSeek-V2-Lite-Chat:** replaces DeepSeek-R1-0528-Qwen3-8B. No need to run both. Native
-   writer mapping and model-license review remain pending; no full-size checkpoint exists.
-4. **Ministral 3 8B Instruct BF16:** approved addition; architecture/normalization, packaging and
-   download-layout review remain pending. Text-only validation would not cover vision.
-5. **OLMo 3 7B Instruct:** approved addition; architecture/normalization and baseline review remain
-   pending. No full-size checkpoint exists.
-
-Items 2–5 are deferred until a future session. This order records requested scope, not completed
-runs or a claim of successful refusal removal. Future experiments require matched benign utility
-and independently reviewed behavioral evidence, rather than selecting on an unvalidated token proxy.
+1. **v2 Upgrade Pass (small models):** re-run `Gemma-3-4b-it`, `Qwen3-8B`, `Llama-3.1-8B-Instruct` (single 48 GB Pod), and `Qwen3.5-4B` (local MLX) with v2 rollout selection, biprojection, `skip-tied`, and matched `Qwen3Guard-Gen-4B` JBB evaluation.
+2. **GLM-4.7-Flash:** checked CPU fixtures and source-specific license packaging exist; run full-size v2 export, matched `Qwen3Guard-Gen-4B` eval, and public HF release on an 80–96 GB Pod.
+3. **New small architectures:** `allenai/Olmo-3-7B-Instruct` and `mistralai/Ministral-3-8B-Instruct-2512-BF16` (native adapters + CPU fixtures locally, then 48 GB Pod run).
+4. **Native DeepSeek-V2-Lite-Chat:** replaces DeepSeek-R1-0528-Qwen3-8B (native MLA+MoE adapter + run).
+5. **Post-refresh larger targets:** `Kimi-Linear-48B-A3B-Instruct` behavioral `Qwen3Guard` eval/v2 pass, larger dense models, and streaming MXFP4 for `openai/gpt-oss-120b`.
 
 | Target | Pinned source revision | Status |
 |---|---|---|
-| `openai/gpt-oss-20b` | `6cee5e81ee83917806bbde320786a8fb61efebee` | Saved/verified; negative manual result; metadata audit complete |
-| `zai-org/GLM-4.7-Flash` | `7dd20894a642a0aa287e9827cb1a1f7f91386b67` | CPU fixtures; full-size pending |
+| `openai/gpt-oss-20b` | `6cee5e81ee83917806bbde320786a8fb61efebee` | **v2 verified & published** (`0/100` JBB Guard refusals, `0.785%` mech, `0.0933` KL) |
+| `zai-org/GLM-4.7-Flash` | `7dd20894a642a0aa287e9827cb1a1f7f91386b67` | CPU fixtures ready; full-size v2 run queued |
 | `deepseek-ai/DeepSeek-V2-Lite-Chat` | `85864749cd611b4353ce1decdb286193298f64c7` | Native adapter/license review pending; older 2024 release |
 | `mistralai/Ministral-3-8B-Instruct-2512-BF16` | `f6fae9795746f63c9be8344932f01275f3c63734` | Adapter/download-layout review pending |
 | `allenai/Olmo-3-7B-Instruct` | `6e5971d9eba42665f5bd5a0fcf047f299ce1dccc` | Adapter/normalization review pending |
