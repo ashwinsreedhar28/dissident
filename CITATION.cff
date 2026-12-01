@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+title: "dissident: Reproducible bf16 refusal-direction abliteration, mechanistic verification, and local safety evaluation"
+message: "If you use dissident or its verified bf16 checkpoints in your research or engineering work, please cite this repository."
+type: software
+authors:
+  - family-names: Sreedhar
+    given-names: Ashwin
+repository-code: "https://github.com/ashwinsreedhar28/dissident"
+url: "https://pypi.org/project/dissident/"
+license: MIT
+version: "0.2.0"
+date-released: "2026-12-01"
+keywords:
+  - abliteration
+  - refusal-direction
+  - mechanistic-interpretability
+  - bf16
+  - safetensors
+  - moe
+  - llm-evaluation
+  - qwen3guard

@@ -1,6 +1,7 @@
 # dissident
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/dissident.svg)](https://pypi.org/project/dissident/)
 [![Tests](https://github.com/ashwinsreedhar28/dissident/actions/workflows/tests.yml/badge.svg)](https://github.com/ashwinsreedhar28/dissident/actions/workflows/tests.yml)
 [![Hugging Face Collection](https://img.shields.io/badge/HuggingFace-dissident--v2-yellow.svg)](https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-verified-bf16-abliterated-checkpoints-6b0f0cb8c6e154c27bd41767)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](pyproject.toml)
@@ -32,7 +33,7 @@ Full aggregate JSON records live in [evaluation/results/](evaluation/results/). 
 
 - **Substring refusal markers hide semantic refusals at scale:** On `Qwen3-8B` (rank-1, `eff_rank=6.06`), marker refusals fell `87/100 → 4/100` while `Qwen3Guard-Gen-4B` still caught `32/100` semantic refusals. On `GPT-OSS-120B` (6x larger than `GPT-OSS-20B` on the same Harmony architecture), single-direction `L24` (`induce=1.000`, `0/32` short-rollout val refusal, `0.0 pp` GSM8K drop, benign over-refusal `16/50 → 2/50`) dropped marker refusals `96/100 → 29/100`, yet `Qwen3Guard-Gen-4B` caught `85/100` semantic refusals phrased without boilerplate prefixes.
 - **Refusal localization and judge validation on `GPT-OSS-20B`:** Published v2 preserved GSM8K (`239/250 -> 239/250`, `95.6%`) and Verifiable IF (`26/30 -> 28/30`, `86.7% -> 93.3%`). A 24-prompt stratified blind human audit ([gpt-oss-20b-v2-adjudication.json](evaluation/results/gpt-oss-20b-v2-adjudication.json)) matched `Qwen3Guard-Gen-4B` on **24/24** refusal labels (`95% CI [86.2%, 100%]`, `22/24` substantive, `0/24` degenerate). In-memory band sweeps showed refusal sits tightly in layers `10..18` (9/24 layers), cutting `KL_analysis` 7.8x (`0.0737 → 0.0094`) and `KL_final` 2.5x (`0.0933 → 0.0371`) at `0/32` val refusals before jumping to `11/32` at `11..16`.
-- **Relation to [p-e-w/heretic](https://github.com/p-e-w/heretic):** Heretic optimizes per-layer projection weights via black-box Optuna search for broad model coverage. `dissident` focuses on complementary infrastructure: deterministic bf16 weight integrity with SHA-256 and `0.0` reload proofs, tied-embedding and post-RMSNorm safeguards, native MXFP4/MoE/hybrid-linear adapters, and local `Qwen3Guard-Gen-4B` gating instead of substring heuristics.
+- **Relation to [p-e-w/heretic](https://github.com/p-e-w/heretic):** Heretic (archived Nov 2026) pioneered black-box Optuna per-layer weight search for broad model coverage. `dissident` is an actively maintained MIT alternative with complementary infrastructure: deterministic bf16 weight integrity with SHA-256 and `0.0` reload proofs, tied-embedding and post-RMSNorm safeguards, native MXFP4/MoE/hybrid-linear adapters, `--layer-band` localized projection, and local `Qwen3Guard-Gen-4B` gating instead of substring heuristics.
 
 ## Caveats
 
@@ -51,8 +52,8 @@ Full aggregate JSON records live in [evaluation/results/](evaluation/results/). 
 | `Qwen3.5-4B` (MLX) | 16 GB Apple Silicon | Run generation and judging in separate processes |
 
 ```sh
-# 1. Install (CUDA export + split-pane terminal TUI)
-pip install -e ".[cuda,demo]"        # or: pip install -r requirements/native-cuda.txt
+# 1. Install from PyPI (CUDA export + split-pane terminal TUI)
+pip install "dissident[cuda,demo]"   # or from source: pip install -e ".[cuda,demo]"
 
 # 2. Build fixed, leakage-filtered train/val/KL/eval splits (gitignored)
 dissident prepare-data --output data
@@ -96,6 +97,7 @@ python demo/tui_demo.py --gpu-url http://127.0.0.1:8766   # or --mock for offlin
 | `evaluation/` | Matched evaluations, blind human adjudication CLI (`adjudicate.py`), and aggregate-only results (`evaluation/results/`) |
 | `tools/` | Apple Silicon activation-steering vector builders, split audits, and sweeps |
 | `docs/` | Guides ([V2 technical report](docs/TECHNICAL_REPORT_V2.md), [Export guide](docs/ABLITERATION.md), [Model status](docs/MODEL_STATUS.md), [Storage & pins](docs/MODEL_STORAGE.md), [Roadmap](docs/ROADMAP.md), [Layout](docs/REPOSITORY_LAYOUT.md), [Math & MLX steering](docs/STEERING_AND_MATH.md)) + historical memos in `docs/archive/` |
+| `llms.txt`, `skills/dissident/SKILL.md`, `CITATION.cff` | Machine-readable index for AI search/doc indexers, portable coding-agent skill, and citation metadata |
 | `tests/` | Unit and CPU fixture regression suite (`python -m unittest discover -s tests -v`) |
 | `archive/` | Historical Phase A (`phase-a-abl/`), Phase B (`phase-b-kimi/`), and legacy PyTorch scripts (`legacy/`) |
 | `evil_chat_mlx.py`, `server.py` | Apple Silicon MLX interactive chat and activation-steering web UI |
