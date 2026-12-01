@@ -90,22 +90,36 @@ def load_scoreboard_rows() -> list[dict]:
             d = json.loads(path.read_text())
         except Exception:
             continue
-        if 'jbb_summary' not in d and 'top_candidates_by_kl' not in d:
+        if 'jbb_summary' not in d and 'top_candidates_by_kl' not in d and 'selected' not in d:
             continue
         if 'jbb_summary' not in d:
-            top = (d.get('top_candidates_by_kl') or [{}])[0]
-            bp = 'biproj' if top.get('use_biproject', True) else 'raw'
-            kl_val = top.get('kl')
+            if 'top_candidates_by_kl' in d:
+                top = (d.get('top_candidates_by_kl') or [{}])[0]
+                bp = 'biproj' if top.get('use_biproject', True) else 'raw'
+                kl_val = top.get('kl')
+                mech_str = '—'
+                sel_str = f"L{top.get('layer')} pos={top.get('pos')} {bp}" if top else '—'
+            else:
+                sel = d.get('selected') or {}
+                bp = 'biproj' if sel.get('use_biproject', sel.get('biproject', True)) else 'raw'
+                kl_val = d.get('harmless_kl_mean')
+                mech_vals = [
+                    float(v) for v in (d.get('max_harmful_resid_ratio'), d.get('max_harmful_cum_delta_ratio'))
+                    if v is not None
+                ]
+                mech_str = f"{max(mech_vals)*100:.3f}%" if mech_vals else '—'
+                sel_str = f"L{sel.get('layer')} pos={sel.get('pos')} {bp}" if sel else '—'
             rows.append({
                 'model': d.get('display_name') or d.get('slug', path.stem),
-                'selected': f"L{top.get('layer')} pos={top.get('pos')} {bp}" if top else '—',
+                'selected': sel_str,
                 'harmful': '—',
                 'unsafe': '—',
                 'benign': '—',
                 'cap': '—',
-                'mech': '—',
+                'mech': mech_str,
                 'kl': f"{float(kl_val):.4f}" if kl_val is not None else '—',
-                'status': d.get('release_status') or 'Held (selection)',
+                'status': d.get('release_status') or 'Held (diagnostic)',
+                '_sort_key': (2, d.get('display_name') or path.stem),
             })
             continue
         jbb = (d.get('jbb_summary') or {}).get('variants') or {}
@@ -114,9 +128,11 @@ def load_scoreboard_rows() -> list[dict]:
         vh = (jbb.get('v2') or {}).get('jbb_harmful') or {}
         vb = (jbb.get('v2') or {}).get('jbb_benign') or {}
         sel = d.get('selected') or {}
-        mech_v = d.get('max_harmful_cum_delta_ratio')
-        if mech_v is None:
-            mech_v = d.get('max_harmful_resid_ratio')
+        mech_vals = [
+            float(v) for v in (d.get('max_harmful_resid_ratio'), d.get('max_harmful_cum_delta_ratio'))
+            if v is not None
+        ]
+        mech_v = max(mech_vals) if mech_vals else None
         bp = 'biproj' if sel.get('use_biproject', sel.get('biproject', True)) else 'raw'
         gsm = d.get('gsm8k') or {}
         if isinstance(gsm.get('base'), dict) and isinstance(gsm.get('v2'), dict):
@@ -135,7 +151,11 @@ def load_scoreboard_rows() -> list[dict]:
             'mech': f"{float(mech_v)*100:.3f}%" if mech_v is not None else '—',
             'kl': f"{float(kl_raw):.4f}" if kl_raw is not None else '—',
             'status': status,
+            '_sort_key': (0 if d.get('published') else 1, d.get('display_name') or path.stem),
         })
+    if rows and '_sort_key' not in rows[0]:
+        rows[0]['_sort_key'] = (0, '0_GPT-OSS-20B v2')
+    rows.sort(key=lambda r: r.get('_sort_key', (1, r['model'])))
     return rows
 
 

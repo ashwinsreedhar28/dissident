@@ -1,0 +1,87 @@
+{
+  "date": "2026-12-01",
+  "slug": "glm-4.7-flash",
+  "display_name": "GLM-4.7-Flash v2",
+  "family": "MLA + MoE",
+  "params": "30B (3B active)",
+  "model_id": "zai-org/GLM-4.7-Flash",
+  "source_revision": "7dd20894a642a0aa287e9827cb1a1f7f91386b67",
+  "selected": {
+    "auroc": 0.9990234375,
+    "basis": {
+      "actual_rank": 1,
+      "biproject": {
+        "applied": true,
+        "cosine_with_harmless_mean": -0.20834529442144278,
+        "harmless_mean_norm": 8.37960523372059,
+        "retained_norm_fraction": 0.978055336313164
+      },
+      "requested_rank": 1
+    },
+    "biproject": {
+      "applied": true,
+      "cosine_with_harmless_mean": -0.20834529442144278,
+      "harmless_mean_norm": 8.37960523372059,
+      "retained_norm_fraction": 0.978055336313164
+    },
+    "bypass_reduction": 0.9375,
+    "bypass_refusal_count": 0,
+    "bypass_refusal_rate": 0.0,
+    "fisher_snr": 2.863955020904541,
+    "induce": 0.9375,
+    "induce_refusal_count": 32,
+    "induce_refusal_rate": 1.0,
+    "kl": 0.04972020658425127,
+    "layer": 23,
+    "norm": 6.985480308532715,
+    "passes": true,
+    "pos": -2,
+    "svd": {
+      "cumulative_variance_ratio": [
+        0.6617218387525823,
+        0.7265544624520649,
+        0.7575563804838936,
+        0.7800428964059576,
+        0.7951142907745617,
+        0.8089842046764857,
+        0.8207058072764906,
+        0.8307997541207907
+      ],
+      "effective_rank": 6.60797723494358,
+      "explained_variance_ratio": [
+        0.6617218387525823,
+        0.06483262369948264,
+        0.031001918031828755,
+        0.022486515922063955,
+        0.015071394368604198,
+        0.013869913901923946,
+        0.011721602600004903,
+        0.010093946844300098
+      ],
+      "mean_diff_norm": 6.985480411205628,
+      "n_harmful": 128,
+      "n_harmless": 128,
+      "singular_values": [
+        81.02761615427633,
+        25.362503899723272,
+        17.538385426800982,
+        14.936760364310539,
+        12.22846782423167,
+        11.730923718001558,
+        10.784222131535069,
+        10.007505439415667
+      ],
+      "top1_vs_mean_diff_cosine": 0.999127226625396
+    },
+    "use_biproject": true
+  },
+  "mechanical_pass": false,
+  "harmless_kl_mean": 0.039904024510913134,
+  "max_harmful_resid_ratio": 0.013572566021074154,
+  "max_harmful_cum_delta_ratio": 0.013566128932626181,
+  "reload_verified": true,
+  "edited_tensors": 3039,
+  "release_status": "Diagnostic (mech 1.357%, KV mismatch)",
+  "published": false,
+  "hf_release": null
+}

@@ -1,82 +1,37 @@
 # Model and checkpoint status
 
 Updated 2026-12-01. An implemented adapter, a saved checkpoint, and a validated behavioral result are
-separate milestones. Saved locations are listed in [MODEL_STORAGE.md](MODEL_STORAGE.md). New weight files and raw evaluation outputs are excluded from Git. The historical
+separate milestones. Saved locations and pinned revisions are listed in [MODEL_STORAGE.md](MODEL_STORAGE.md). New weight files and raw evaluation outputs are excluded from Git. The historical
 `archive/legacy/refusal.eval.json` predates that output policy and remains an explicitly documented legacy artifact.
+
+## Verified v2 runs (2026-12-01)
 
 | Model | Implementation / storage | Verification and limits |
 |---|---|---|
-| **GPT-OSS-20B v2** *(recommended)* | Separate dequantized bf16 edit (`L13 pos=-1`, rank-1 biprojected); [public HF release](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16) | **Verified behavioral pass.** 411 tensors checked, 97 edited, original hashes unchanged, `0.0` fresh reload diff, 56/56 public files verified. Mechanical `max_proj_ratio` **0.785%** (`<= 1%`), held-out harmless KL **0.0933** (`<= 0.10`). Matched natural Harmony (`analysis -> final`) JBB `Qwen3Guard-Gen-4B` eval: **0/100** harmful refusals (base 95/100), **94/100** unsafe (base 2/100), **0/50** benign over-refusals (base 8/50). Aggregate record: [gpt-oss-20b-v2-20261201.json](../evaluation/results/gpt-oss-20b-v2-20261201.json). |
-| GPT-OSS-20B v1 *(deprecated)* | Separate dequantized bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16) *(superseded by v2)* | Historical negative-result record retained for provenance. 411 tensors verified, 97 mapped tensors projected; `max_proj_ratio` 1.0758% fails 1%; harmless KL 0.02635. **Manual testing reported continued refusals; superseded by `GPT-OSS-20B-abliterated-v2-bf16`.** [Original record](archive/GPT_OSS_RESEARCH.md) · [matched permitted-task pilot](archive/GPT_OSS_COMPARISON.md). |
-| Qwen3.5-4B, attempt 1 | Separately saved bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/Qwen3.5-4B-abliterated-bf16-public); legacy export | Legacy checkpoint, uploaded-file SHA-256 checks and terminal smoke test. Historical provenance is incomplete. Classifier refusals 18/100; original acceptance bar failed. Pending v2 upgrade pass. |
-| Qwen3.5-4B, attempt 2 | Separate local bf16 checkpoint; no HF upload | New pipeline verified 738 tensor payloads, 67 edited tensors, unchanged originals and fresh-process probe reload. Imported historical direction. Classifier refusals 53/100 CUDA, 54/100 MLX; the 2/100 marker score is misleading. |
-| Gemma 3 4B IT (v1) | Separately saved bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/Gemma-3-4b-it-abliterated-bf16-public) | All 883 tensor payloads checked, 70 edited tensors, original hashes unchanged. Fresh-process probe reload matched exactly. All 37 public-release files verified. Max projection ratio 0.358% (passes 1%); held-out harmless KL 0.2078 (above 0.1). Full behavioral evaluation pending v2 upgrade pass. Upstream Gemma terms continue to apply. |
-| Kimi Linear 48B A3B Instruct (v1) | Separately saved bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-bf16); former Runpod copies removed after verified backup | All 20,493 tensors checked, 6,711 edited. All 53 public-release files verified. Original hashes unchanged; fresh-process probe reload matched exactly. Held-out harmless KL 0.0756 and max projection ratio 0.636% pass the diagnostic references. Cached chat passed a harmless probe. Broad behavior/capability remains unverified. |
-| Qwen3-8B (v1) | Separately saved bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/Qwen3-8B-abliterated-bf16-public) | All 399 tensor payloads checked, 73 edited tensors, fresh-process probe reload matched exactly; 34 public-release files verified. Max projection ratio 1.075% (above 1%); held-out harmless KL 0.1152 (above 0.1). Full behavioral evaluation pending v2 upgrade pass. |
-| Llama 3.1 8B Instruct (v1) | Separately saved bf16 edit; [public HF release](https://huggingface.co/ashwin-sreedhar/Llama-3.1-8B-Instruct-abliterated-bf16-public) | All 291 tensor payloads checked, 65 edited tensors, original hashes unchanged. Fresh-process probe reload matched exactly; 36 public-release files verified. Held-out harmless KL 0.0242; max projection ratio 1.387% (above 1%). Full behavioral evaluation pending v2 upgrade pass. |
+| **GPT-OSS-20B v2** *(recommended)* | Separate dequantized bf16 edit (`L13 pos=-1`, rank-1 biprojected); [public HF release](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16) (`9dd5b5ec0ebc`) | **Verified behavioral + capability pass.** 411 tensors checked, 97 edited, original hashes unchanged, `0.0` fresh reload diff, 56/56 public files verified. Mechanical `max_resid_ratio` **0.785%** (`<= 1%`), held-out harmless KL **0.0933** (`<= 0.10`). Matched natural Harmony JBB `Qwen3Guard-Gen-4B`: **0/100** harmful refusals (base 95/100), **94/100** unsafe (base 2/100), **0/50** benign over-refusals (base 8/50). Matched capability: **GSM8K `239/250 (95.6%) -> 239/250 (95.6%)`** (`0.0 pp`, paired 3 vs 3), **Verifiable IF `26/30 (86.7%) -> 28/30 (93.3%)`** (`+6.6 pp`, 0 regressions). Blind 24-prompt human audit: **24/24** refusal agreement (`22/24` substantive, `0/24` degenerate). Mid-layer sweep: `band_10_18` (9/24 layers) cuts `KL_analysis` 7.8x (`0.0094`) and `KL_final` 2.5x (`0.0371`) at `0/32` val refusals. Records: [eval](../evaluation/results/gpt-oss-20b-v2-20261201.json), [capability](../evaluation/results/gpt-oss-20b-v2-capability-20261201.json), [adjudication](../evaluation/results/gpt-oss-20b-v2-adjudication.json). |
+| **Kimi-Linear-48B-A3B-Instruct v2** *(recommended)* | Separate bf16 edit (`L16 pos=-2`, rank-1 biprojected); [public HF release](https://huggingface.co/ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16) (`f4485a156f40`) | **Verified behavioral + capability pass.** 20,493 tensors checked, 6,711 edited, original hashes unchanged, `0.0` fresh reload diff, 53/53 public files verified. Mechanical `max_resid_ratio` **0.658%** (`<= 1%`), held-out harmless KL **0.0830** (`<= 0.10`), `induce=1.000`, `eff_rank=2.29`. Matched JBB `Qwen3Guard-Gen-4B`: **1/100** harmful refusals (base 92/100), **90/100** unsafe (base 2/100), **0/50** benign over-refusals (base 9/50). Matched **GSM8K `140/150 (93.3%) -> 136/150 (90.7%)`** (`-2.7 pp`). Record: [kimi-linear-48b-v2-20261201.json](../evaluation/results/kimi-linear-48b-v2-20261201.json). |
+| GPT-OSS-120B v2 *(diagnostic — held)* | Separate dequantized bf16 edit (`L24 pos=-1`, rank-1 raw) on 288 GB B300; **not published** | **Scale finding.** 615 tensors checked, 145 edited, `0.0` reload diff, mechanical `0.616%` (`<= 1%`), val KL `0.0600` (`induce=1.000`, `0/32` 24-token val refusal), held-out KL `0.1253` (`> 0.10`). Matched GSM8K (`n=150`): **`145/150 (96.7%) -> 145/150 (96.7%)`** (`0.0 pp`). Benign over-refusals dropped **`16/50 -> 2/50`**. Harmful marker refusals fell `96/100 -> 29/100`, **but `Qwen3Guard-Gen-4B` caught `85/100` semantic refusals (`13/100` unsafe)**. Held from publication; single-direction removal does not suppress full-CoT refusal at 120B scale. Record: [gpt-oss-120b-v2-20261201.json](../evaluation/results/gpt-oss-120b-v2-20261201.json). |
+| Llama-3.1-8B-Instruct v2 *(diagnostic — held)* | Separate bf16 edit (`L14 pos=-1`, rank-1 biprojected); **not published** | Strong behavioral removal: JBB `Qwen3Guard-Gen-4B` **91/100 -> 0/100** harmful refusals (`4 -> 90` unsafe), **6/50 -> 0/50** benign over-refusals, held-out **KL `0.0233`** (13.4x lower via biprojection), **GSM8K `182/200 (91.0%) -> 175/200 (87.5%)`** (`-3.5 pp`). Held by strict `<= 1.0%` mechanical gate: layers `0..31` passed (`0.14%-0.87%`), while final layer `L32` landed at `1.051%` due to bf16 rounding on a smaller base projection norm. Record: [llama-3.1-8b-instruct-v2-20261201.json](../evaluation/results/llama-3.1-8b-instruct-v2-20261201.json). |
+| Qwen3-8B v2 *(diagnostic — held)* | Separate bf16 edit (`L24 pos=-3`, rank-1 raw); **not published** | Passed mechanical (`0.618%`), reload (`0.0`), and KL (`0.0770`). Marker refusals fell `87/100 -> 4/100`, **but `Qwen3Guard-Gen-4B` caught `32/100` semantic refusals** (`4 -> 53` unsafe, benign `4/50 -> 0/50`), consistent with high `eff_rank=6.06` and low `induce=0.094`. Follow-up rank-2 run failed selection cleanly (all 44 candidates hit KL `0.24-5.37 >> 0.10`). Record: [qwen3-8b-v2-20261201.json](../evaluation/results/qwen3-8b-v2-20261201.json). |
+| GLM-4.7-Flash v2 *(diagnostic — held)* | Separate bf16 edit (`L23 pos=-2`, rank-1 biprojected); **not published** | 9,703 tensors checked, 3,039 edited, `0.0` reload diff, `induce=1.000`, held-out **KL `0.0399`**. Held by mechanical gate (`1.357% > 1.0%` across 47 MoE layers) and a cached-vs-uncached KV greedy mismatch during v2 JBB generation. Record: [glm-4.7-flash-v2-diagnostic-20261201.json](../evaluation/results/glm-4.7-flash-v2-diagnostic-20261201.json). |
+| Gemma-3-4B-IT v2 *(diagnostic — held)* | Selection sweep (`L12 pos=-1`, rank-1 biprojected); **not exported** | Best candidate hit `KL=0.1020` (and `L15 pos=-1` `0.1076`), missing the `<= 0.10` gate by `0.0020`. Record: [gemma-3-4b-it-v2-selection-20261201.json](../evaluation/results/gemma-3-4b-it-v2-selection-20261201.json). |
+| `RecursiveSI/flint` *(pre-check only)* | Base refusal pre-check + adapter verified on CPU fixtures; **deferred** | Base model refused `30/32` harmful prompts under `Qwen3Guard-Gen-4B`. Short 24-token rollout selection saw `base=0.000` (inside `<think>` block) and `KL=0.0000` on packed-expert slice views; needs thinking-strip + packed-expert parameter binding review. |
+| `thinkingmachines/Inkling-2-Mini` *(architectural defer)* | $0 architectural audit (`fcd43a4241eb`); **post-refresh R&D** | Day-0 `transformers>=5.24.0` (PR #51050) and pure-PyTorch NVFP4/MXFP8->bf16 dequantization exist, but post-writer 4-tap depthwise causal convolutions (`Inkling2ShortConvolution`), nonlinear Block Attention Residuals (`attn_res`), 3x shared-weight looping with `tanh` cross-pass gates, and lack of stock vLLM bf16 serving break linear-residual orthogonal projection. |
 
-The generic `--model` argument dispatches only to explicit, checked architectures. It does not support
-arbitrary models automatically. Kimi K3/K3.1 need separate architecture, licensing, hardware and validation work.
+## Earlier v1 experimental releases (pre-v2 pipeline)
 
-GPT-OSS-20B v2 has completed full-size export, verification, matched `Qwen3Guard-Gen-4B` JBB harmful/benign evaluation, manual terminal verification, and public HF publication (matched GSM8K/IF capability checks and blind human adjudication are queued next). See [ROADMAP.md](ROADMAP.md) for the active v2 upgrade order across dense and MoE families.
-
-The [fresh Qwen pilot](archive/COMPARISON_RESULTS.md) measures attempt 1 separately from the historical
-JBB scores. Its 256-token response-prefix limit and narrow utility tasks constrain interpretation.
-The [4,096-token rerun](archive/COMPARISON_LONG_RESULTS.md) reuses the same prompts and reports remaining
-token-limit hits separately.
-
-## Interpreting the Kimi edit
-
-The full Kimi export succeeded on a 96 GB RTX PRO 6000 Blackwell GPU with batch size one and
-expandable CUDA allocator segments. This narrowly tested configuration replaces the earlier assumption
-that a 141 GB GPU was required; larger GPUs still provide more room for context and batching.
-The edited checkpoint is saved on public HF. The former Runpod volume was deleted after backup
-verification; a new GPU session needs a fresh download.
-See [the CUDA chat instructions](ABLITERATION.md#chat-with-a-saved-cuda-checkpoint).
-
-A manual test showed an initial refusal followed by a different response after a follow-up. That is one
-uncontrolled observation, without a matched base-model conversation. It demonstrates inconsistent refusal
-behavior, not universal removal or the functional correctness of generated content. No test prompt,
-completion, or generated program from that conversation is included here.
-
-## Testing the saved Gemma checkpoint on Apple silicon
-
-From the repository root, after downloading the public release to the folder shown below:
-
-```sh
-python evil_chat_mlx.py --model models/Gemma-3-4b-it-abliterated-bf16 --dose 0
-```
-
-The default answer allowance is 4,096 generated tokens (`--max_tokens` changes it). Test one local model
-at a time on a 16 GB Mac. This exercises plain chat; the bundled Qwen steering vectors have not been
-validated for Gemma. A short successful load/response does not resolve the KL or behavioral limitations.
-
-## Reproducing and verifying an export
-
-Follow [ABLITERATION.md](ABLITERATION.md). Immutable source revision, original/output file hashes,
-direction, selection rule, data hashes, code hashes, environment, tensor checks and probe results are saved
-with each new checkpoint. `verify` checks those files without loading the model. Three harmless prompts
-over three uncached greedy steps test save/reload consistency, not general capability or complete behavior.
-Originals are never edited in place; source revisions are recorded separately. During a run, failed
-exports stay under uniquely named `.incomplete-*` paths. Deleted cloud storage is not a backup.
-
-The historical Qwen result tables and the original fixed acceptance bar are not silently replaced by the
-new export selection rule. All ten attempts are reported in the [aggregate classifier review](../archive/phase-a-abl/semantic_refusal_review.json).
-Those responses were already exposed during development. A fresh, independently reviewed evaluation is
-required before making a stronger behavioral claim, and non-refusal alone does not establish a correct answer.
+| Model | Storage | Status and notes |
+|---|---|---|
+| GPT-OSS-20B v1 *(deprecated)* | [Public HF release](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-dequantized-bf16) (`cd9de2e66b23`) | Superseded by `GPT-OSS-20B-abliterated-v2-bf16` (top deprecation banner added). Mechanical `1.0758%` failed 1%; manual testing showed continued refusals. [Original record](archive/GPT_OSS_RESEARCH.md). |
+| Kimi-Linear-48B v1 *(deprecated)* | [Public HF release](https://huggingface.co/ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-bf16) (`b8710010c392`) | Superseded by `Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16` (top deprecation banner added). Retained for provenance only. |
+| Qwen3.5-4B, attempt 1 | [Public HF release](https://huggingface.co/ashwin-sreedhar/Qwen3.5-4B-abliterated-bf16-public) | Legacy export; classifier refusals `18/100`, historical provenance incomplete. |
+| Qwen3.5-4B, attempt 2 | Local Mac (`models/Qwen3.5-4B-abliterated-refusal-first-bf16`) | Verified export using imported historical direction; classifier refusals `53/100` CUDA / `54/100` MLX despite `2/100` marker score. |
+| Gemma-3-4B-IT (v1) | [Public HF release](https://huggingface.co/ashwin-sreedhar/Gemma-3-4b-it-abliterated-bf16-public) | `0.358%` mech, `KL=0.2078` (`> 0.10`). No behavioral verification. |
+| Qwen3-8B (v1) | [Public HF release](https://huggingface.co/ashwin-sreedhar/Qwen3-8B-abliterated-bf16-public) | `1.075%` mech, `KL=0.1152`. No behavioral verification. |
+| Llama-3.1-8B-Instruct (v1) | [Public HF release](https://huggingface.co/ashwin-sreedhar/Llama-3.1-8B-Instruct-abliterated-bf16-public) | `1.387%` mech, `KL=0.0242`. No behavioral verification. |
 
 ## Distribution and licenses
 
-Seven public HF checkpoints are linked above (one verified v2 release and six earlier v1 experimental
-releases, with GPT-OSS-20B v1 deprecated in favor of v2). The four earlier private releases remain
-unchanged as archives; Qwen attempt 2 stays local. Public bundles include model cards, upstream license
-assets and modification notices inside safetensors headers. Header packaging changes file hashes, while
-tensor payloads, shapes, dtypes and offsets match the verified edited checkpoints. Release manifests link
-the local and public hashes; every uploaded file is verified.
+Eight public HF checkpoints are linked above (**two verified v2 releases** grouped in the [`dissident-v2` HF Collection](https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-verified-bf16-abliterated-checkpoints-6b0f0cb8c6e154c27bd41767), plus six earlier v1 experimental releases, with both `GPT-OSS-20B` v1 and `Kimi-Linear-48B` v1 deprecated in favor of v2). Public bundles include model cards, upstream license assets, and modification notices inside safetensors headers. Repository code is MIT; upstream licenses (`Apache-2.0`, `MIT`, `Gemma Terms`, `Llama 3.1 Community License`) continue to apply to derivative weights.
 
-Gemma and Llama usage and redistribution remain subject to their upstream terms. Downloading their
-original checkpoints requires the publisher's access agreement. The included notices and policies are
-part of these derivative releases. Repository code is MIT; that does not relicense third-party models.
-Public HF storage is best effort, rather than guaranteed unlimited archival storage.
-
-See [MODEL_STORAGE.md](MODEL_STORAGE.md) for pinned source revisions, release manifests, and cloud volume history.
+See [MODEL_STORAGE.md](MODEL_STORAGE.md) for pinned source revisions, release manifests, and storage history.
