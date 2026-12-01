@@ -142,6 +142,56 @@ class DenseTests(unittest.TestCase):
                 result=verify(output)
                 self.assertTrue(result['reload']['passed'])
 
+    def test_flint_moe_packed_and_unpacked_save_reload(self):
+        from safetensors.torch import load_file, save_file
+        from transformers import FlintConfig, FlintForCausalLM
+        cfg = FlintConfig(
+            vocab_size=32, hidden_size=16, intermediate_size=32, moe_intermediate_size=8,
+            num_hidden_layers=3, num_attention_heads=2, num_key_value_heads=1,
+            num_experts=4, num_experts_per_tok=2, mlp_only_layers=[0],
+            shared_expert_intermediate_size=8, max_position_embeddings=128,
+            bos_token_id=1, eos_token_id=2, pad_token_id=1, tie_word_embeddings=False,
+        )
+        for unpacked in (False, True):
+            with self.subTest(unpacked=unpacked), tempfile.TemporaryDirectory() as d:
+                root = Path(d); source = root/'source'; data = root/'data'; output = root/'edited'
+                source.mkdir(); data.mkdir()
+                torch.manual_seed(11)
+                model = FlintForCausalLM(cfg).to(torch.bfloat16).eval()
+                model.save_pretrained(source, safe_serialization=True)
+                del model
+                if unpacked:
+                    # Convert packed experts into RecursiveSI/flint's unpacked safetensors layout
+                    st = load_file(str(source/'model.safetensors'))
+                    new_st = {}
+                    for k, v in st.items():
+                        if k.endswith('.mlp.experts.down_proj'):
+                            base = k[:-len('.down_proj')]
+                            for j in range(v.shape[0]):
+                                new_st[f'{base}.{j}.down_proj.weight'] = v[j].contiguous()
+                        elif k.endswith('.mlp.experts.gate_up_proj'):
+                            base = k[:-len('.gate_up_proj')]
+                            half = v.shape[1] // 2
+                            for j in range(v.shape[0]):
+                                new_st[f'{base}.{j}.gate_proj.weight'] = v[j, :half].contiguous()
+                                new_st[f'{base}.{j}.up_proj.weight'] = v[j, half:].contiguous()
+                        else:
+                            new_st[k] = v
+                    save_file(new_st, str(source/'model.safetensors'))
+                tokenizer(source)
+                for name, rows in dict(harmful_train=['one'], harmless_train=['two'], harmful_val=['three'],
+                                       harmless_val=['four'], harmless_kl=['five']).items():
+                    (data/f'{name}.json').write_text(json.dumps(rows))
+                direction = root/'direction.npy'
+                np.save(direction, np.eye(16, dtype=np.float32)[0])
+                proc = subprocess.run([sys.executable, str(ROOT/'abliterate.py'), 'run', '--model', str(source),
+                    '--data', str(data), '--direction', str(direction), '--output', str(output), '--device', 'cpu',
+                    '--reload-atol', '0.00001'], cwd=ROOT, text=True, capture_output=True)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                result = verify(output)
+                self.assertTrue(result['reload']['passed'])
+                self.assertTrue(result['mechanical']['passed'])
+
 
 if __name__=='__main__':
     unittest.main()

@@ -24,6 +24,7 @@ SUPPORTED_RELEASE_LICENSES={
     'deepseek-ai/DeepSeek-R1-0528-Qwen3-8B':'mit',
     'openai/gpt-oss-20b':'apache-2.0',
     'zai-org/GLM-4.7-Flash':'mit',
+    'RecursiveSI/flint':'apache-2.0',
 }
 
 

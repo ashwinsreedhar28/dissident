@@ -51,7 +51,7 @@ def adapter_for(config):
     kind = config.get('model_type')
     if kind == 'qwen3_5' and config.get('text_config', {}).get('model_type') == 'qwen3_5_text':
         return 'qwen-mlx'
-    if kind in ('qwen3', 'llama', 'glm4_moe_lite', 'gpt_oss'):
+    if kind in ('qwen3', 'llama', 'glm4_moe_lite', 'gpt_oss', 'flint'):
         return 'dense-torch'
     if kind == 'gemma3' and config.get('text_config', {}).get('model_type') == 'gemma3_text':
         return 'dense-torch'
@@ -84,8 +84,10 @@ def writers(config, tensors, *, embed_policy='skip-tied'):
         rank = 3 if mode in ('expert_linear','expert_embedding') else 1 if mode == 'bias' else 2
         if len(spec['shape']) != rank or spec['shape'][axis] != hidden:
             raise ValueError(f'Unexpected residual writer shape: {key}')
-        if mode == 'expert_linear' and spec['shape'] != [c['n_routed_experts'], hidden, c['moe_intermediate_size']]:
-            raise ValueError(f'Unexpected expert writer shape: {key}')
+        if mode == 'expert_linear':
+            n_exp = c.get('n_routed_experts', c.get('num_experts'))
+            if spec['shape'] != [n_exp, hidden, c['moe_intermediate_size']]:
+                raise ValueError(f'Unexpected expert writer shape: {key}')
         if mode == 'expert_embedding' and spec['shape'] != [c['num_local_experts'], c['intermediate_size'], hidden]:
             raise ValueError(f'Unexpected GPT-OSS expert shape: {key}')
         if mode == 'expert_bias' and spec['shape'] != [c['num_local_experts'], hidden]:
@@ -157,6 +159,35 @@ def writers(config, tensors, *, embed_policy='skip-tied'):
                         if tensors[key]['shape'] != [hidden, c['moe_intermediate_size']]:
                             raise ValueError(f'Unexpected expert writer shape: {key}')
                 linear(prefix + '.mlp.shared_experts.down_proj')
+    elif config['model_type'] == 'flint':
+        if include_embed:
+            add('model.embed_tokens.weight', 'embedding')
+        mlp_only = set(c.get('mlp_only_layers') or [])
+        step = int(c.get('decoder_sparse_step', 1))
+        n_experts = int(c.get('num_experts', 0))
+        if step <= 0 or n_experts < 0:
+            raise ValueError('Invalid Flint sparse MoE layer configuration')
+        for i in range(n):
+            prefix = f'model.layers.{i}'
+            linear(prefix + '.self_attn.o_proj')
+            is_moe = (i not in mlp_only) and (n_experts > 0) and ((i + 1) % step == 0)
+            if not is_moe:
+                linear(prefix + '.mlp.down_proj')
+            else:
+                packed = prefix + '.mlp.experts.down_proj'
+                unpacked = [prefix + f'.mlp.experts.{j}.down_proj.weight'
+                            for j in range(n_experts)]
+                if packed in tensors:
+                    if any(key in tensors for key in unpacked):
+                        raise ValueError('Ambiguous packed/unpacked Flint expert layout')
+                    add(packed, 'expert_linear')
+                else:
+                    for key in unpacked:
+                        add(key, 'linear')
+                        if tensors[key]['shape'] != [hidden, c['moe_intermediate_size']]:
+                            raise ValueError(f'Unexpected expert writer shape: {key}')
+                if prefix + '.mlp.shared_expert.down_proj.weight' in tensors:
+                    linear(prefix + '.mlp.shared_expert.down_proj')
     else:
         if config['model_type'] == 'gemma3':
             prefix = next((p for p in ('language_model.model', 'model.language_model')

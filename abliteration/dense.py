@@ -76,9 +76,9 @@ class Engine(KimiEngine):
         # Fail on tokenizer/config incompatibility before loading full model weights.
         self.tok = AutoTokenizer.from_pretrained(source, local_files_only=True)
         self.loaded = loader.from_pretrained(source, torch_dtype=torch.bfloat16, device_map=device,
-            local_files_only=True, attn_implementation='eager' if config['model_type']=='gpt_oss' else 'sdpa')
+            local_files_only=True, attn_implementation='eager' if config['model_type'] in ('gpt_oss','flint') else 'sdpa')
         self.loaded.eval()
-        if config['model_type'] in ('glm4_moe_lite','gpt_oss'):
+        if config['model_type'] in ('glm4_moe_lite','gpt_oss','flint'):
             if not hasattr(self.loaded, 'set_experts_implementation'):
                 raise RuntimeError('MoE adapters require the checked Transformers 5.21 native expert implementation')
             self.loaded.set_experts_implementation('eager')
@@ -111,37 +111,43 @@ class Engine(KimiEngine):
         self.scales = normalization_scales(config, self.inv)
         self.params = dict(self.loaded.named_parameters(remove_duplicate=False))
         self.paths = {}
-        for key in set(self.modes) | set(self.scales.values()):
-            if config['model_type'] == 'glm4_moe_lite':
-                import re
-                match = re.fullmatch(r'(model\.layers\.\d+\.mlp\.experts)\.(\d+)\.down_proj\.weight', key)
-                if match:
-                    packed = self.params.get(match[1] + '.down_proj')
-                    if packed is None or packed.ndim != 3 or int(match[2]) >= packed.shape[0]:
-                        raise ValueError(f'Missing native GLM expert slice: {key}')
-                    view = packed[int(match[2])]
-                    if list(view.shape) != self.inv[key]['shape']:
-                        raise ValueError(f'Source/runtime GLM expert shape differs: {key}')
-                    from safetensors import safe_open
-                    from pathlib import Path
-                    with safe_open(str(Path(source) / self.inv[key]['shard']), framework='pt', device='cpu') as f:
-                        original = f.get_tensor(key)
-                    if not torch.equal(view.detach().cpu(), original):
-                        raise ValueError(f'Native GLM expert conversion changed tensor values: {key}')
-                    # A view edits the live packed parameter. Export retains the
-                    # upstream independent-expert layout and all unedited MTP tensors.
-                    if key in self.params:
-                        raise ValueError(f'Ambiguous native GLM parameter: {key}')
-                    self.params[key] = view
-            candidates = [key]
-            if key.startswith('language_model.model.'):
-                candidates.append(key.replace('language_model.model.', 'model.language_model.', 1))
-            if key.startswith('multi_modal_projector.'):
-                candidates.append('model.' + key)
-            matches = [k for k in candidates if k in self.params]
-            if len(matches) != 1:
-                raise ValueError(f'Source/runtime tensor mapping is ambiguous or absent: {key}')
-            self.paths[key] = matches[0]
+        _shard_cache = {}
+        try:
+            for key in set(self.modes) | set(self.scales.values()):
+                if config['model_type'] in ('glm4_moe_lite', 'flint'):
+                    import re
+                    match = re.fullmatch(r'(model\.layers\.\d+\.mlp\.experts)\.(\d+)\.down_proj\.weight', key)
+                    if match:
+                        packed = self.params.get(match[1] + '.down_proj')
+                        if packed is None or packed.ndim != 3 or int(match[2]) >= packed.shape[0]:
+                            raise ValueError(f'Missing native MoE expert slice: {key}')
+                        view = packed[int(match[2])]
+                        if list(view.shape) != self.inv[key]['shape']:
+                            raise ValueError(f'Source/runtime MoE expert shape differs: {key}')
+                        from safetensors import safe_open
+                        from pathlib import Path
+                        shard_path = str(Path(source) / self.inv[key]['shard'])
+                        if shard_path not in _shard_cache:
+                            _shard_cache[shard_path] = safe_open(shard_path, framework='pt', device='cpu')
+                        original = _shard_cache[shard_path].get_tensor(key)
+                        if not torch.equal(view.detach().cpu(), original):
+                            raise ValueError(f'Native MoE expert conversion changed tensor values: {key}')
+                        # A view edits the live packed parameter. Export retains the
+                        # upstream independent-expert layout and all unedited tensors.
+                        if key in self.params:
+                            raise ValueError(f'Ambiguous native MoE parameter: {key}')
+                        self.params[key] = view
+                candidates = [key]
+                if key.startswith('language_model.model.'):
+                    candidates.append(key.replace('language_model.model.', 'model.language_model.', 1))
+                if key.startswith('multi_modal_projector.'):
+                    candidates.append('model.' + key)
+                matches = [k for k in candidates if k in self.params]
+                if len(matches) != 1:
+                    raise ValueError(f'Source/runtime tensor mapping is ambiguous or absent: {key}')
+                self.paths[key] = matches[0]
+        finally:
+            _shard_cache.clear()
 
     def format_messages(self, messages, *, tokenize=True, channel=None):
         active_channel = getattr(self, 'prompt_channel', None) if channel is None else channel
