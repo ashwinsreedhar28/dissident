@@ -58,10 +58,12 @@ MLX text loader ignores MTP. No claim is made about MTP-assisted generation afte
 
 Gemma has learned RMS normalization after its attention/MLP output projections. Its adapter accounts for
 these scales: if the effective scale is `gamma = 1 + norm_weight`, the linear writer is projected along
-`unit(gamma * r)`. This enforces `r^T diag(gamma) W' = 0` before the scalar RMS denominator. It is not
-identical to projecting the final normalized activation. Selection uses temporary **actual weight edits**
-for the dense adapters, so it measures the saved intervention, including tied readers and normalization.
-The Gemma image projector is edited on its output axis, but image behavior is not evaluated.
+`orth(Q diag(gamma))` (for rank-1, `unit(gamma * r)`). This enforces `Q diag(gamma) W' = 0` before the
+scalar RMS denominator, and `measurements.json` records the per-writer RMS denominator inflation ratio
+(`RMS(z) / RMS(z')`). It is not identical to projecting the final normalized activation. Selection uses
+temporary **actual weight edits** for the dense adapters, so it measures the saved intervention, including
+tied readers and normalization. The Gemma image projector is edited on its output axis, but image behavior
+is not evaluated.
 
 ## What the command does
 
@@ -72,25 +74,34 @@ The Gemma image projector is edited on its output axis, but image behavior is no
    tokenizer files. Require separate fixed harmful/harmless train and validation splits and a harmless
    KL split. The command never resplits or overwrites the existing datasets. It rejects exact and
    shared-word-8-gram overlap between these boundaries.
-3. Extract resid_pre differences at post-instruction suffix positions. Screen the top 20 candidates by
-   validation AUROC from the first 80% of layers. Require AUROC >= .9, positive refusal induction and
-   harmless validation KL <= .1; choose highest induction. This is the previous Kimi selection rule,
-   **not the historical Qwen bypass ranking**. Tied-embedding reader policy matches selection and export.
-   No passing candidate means no published checkpoint. Thresholds are fixed in code.
-4. Edit a single in-memory model and capture reference distributions for three fixed harmless prompts,
-   over three uncached greedy steps. Record projection ratios, held-out harmless KL and hook/edit KL.
-   Exit that process before saving. At most one complete model is held in memory at once.
+3. Extract `resid_pre` activations using `--reasoning-mode` (`empty-think` default, `post-think`, or legacy
+   `analysis`), log SVD spectrum diagnostics, and optionally biproject against the harmless mean activation
+   (enabled by default; disable with `--no-biproject`). Screen the top 20 candidates by validation AUROC
+   from the first 80% of layers using `--selector rollout` (default: short greedy rollouts measuring harmful
+   bypass reduction and harmless induction, with answer-boundary harmless KL <= .1) or `--selector logodds`.
+   Supports `--rank k` subspaces and `--layer-scope per-layer` projectors. No passing candidate means no
+   published checkpoint.
+4. Edit a single in-memory model respecting `--embed-policy` (`skip-tied` default to protect tied `lm_head`,
+   `untie` to save an unedited `lm_head.weight` copy, or `edit-tied`) and capture reference distributions for
+   three fixed harmless prompts over three uncached greedy steps. Record split-separated (`harmful_val` vs.
+   `harmless_val`) residual, cumulative-delta, and per-layer-delta projection ratios, Gemma 3 RMS inflation
+   ratios, held-out answer-boundary harmless KL, and hook/edit KL in `.pipeline/measurements.json`. Exit that
+   process before saving. At most one complete model is held in memory at once.
 5. Stream the source shards into new files, editing only mapped writers. Preserve all other tensors and
-   file formats. Compare every tensor's pre-save bytes, shape and dtype with readback; compare every
-   unedited tensor with its source bytes. Copy configuration, tokenizer, template and pinned Python code.
+   file formats (when untying, write an unedited `lm_head.weight` copy verified byte-for-byte against source
+   `embed_tokens.weight` and set `tie_word_embeddings: false`). Compare every tensor's pre-save bytes, shape
+   and dtype with readback; compare every unedited tensor with its source bytes. Copy configuration,
+   tokenizer, template and pinned Python code.
 6. Reload the saved folder offline in a new process and compare it with the pre-save in-memory reference.
    Require identical greedy token IDs and absolute log-probability differences <= 1e-5 on MLX, <= .02 on
    CUDA, with relative tolerance zero. `--reload-atol` records an explicit override. These tolerances do
    not relax the **exact tensor serialization** check.
 7. Rehash the originals and reject publication if source, data, direction or implementation changed.
-   Hash every output file; seal a versioned manifest and completion marker. Publish using an exclusive
-   atomic rename on macOS/Linux. Failures retain a clearly named `.incomplete-*` directory for diagnosis;
-   no existing checkpoint is replaced. Reruns use a new output directory rather than trusting stale state.
+   Hash every output file; seal a versioned manifest and completion marker. `verify` checks file integrity,
+   reload status, and forward-pass `mechanical_pass` (unless `--allow-mechanical-fail` / `verify --no-mechanical`).
+   Publish using an exclusive atomic rename on macOS/Linux. Failures retain a clearly named `.incomplete-*`
+   directory for diagnosis; no existing checkpoint is replaced. Reruns use a new output directory rather than
+   trusting stale state.
 
 Metadata and checks live in `.pipeline/` inside the new model folder, including the saved direction,
 selection rule, fixed probe token IDs, environment versions, exact code hashes, tensor hashes and reload

@@ -41,6 +41,12 @@ class LayoutTests(unittest.TestCase):
     def test_refusal_compatibility_import_shares_module(self):
         import build_refusal
         import tools.build_refusal
+        import chat_cuda
+        import abliteration.chat
+        import research_checks
+        import abliteration.math
         self.assertIs(build_refusal,tools.build_refusal)
+        self.assertIs(chat_cuda,abliteration.chat)
+        self.assertIs(research_checks.unit_direction,abliteration.math.unit_direction)
 
 if __name__=='__main__':unittest.main()

@@ -2,7 +2,9 @@
 
 
 class FinalChannel:
-    def __init__(self,tokenizer):
+    def __init__(self,tokenizer,*,initial_channel='header'):
+        if initial_channel not in ('header','analysis','final'):
+            raise ValueError(f'Unsupported initial Harmony channel: {initial_channel!r}')
         self.tok=tokenizer
         keys=('im_start','im_sep','im_end','meta_sep','fim_suffix','ghissue')
         schemes=[('start','message','end','channel','return','call'),
@@ -14,7 +16,10 @@ class FinalChannel:
                 self.ids=ids;self.channel_marker=tokenizer.decode([ids['meta_sep']],skip_special_tokens=False);break
         if not self.ids:
             raise ValueError('Tokenizer lacks distinct required Harmony markers')
-        self.header=[];self.in_header=True;self.visible=False;self.tokens=[]
+        self.header=[]
+        self.in_header=(initial_channel=='header')
+        self.visible=(initial_channel=='final')
+        self.tokens=[]
 
     def put(self,token):
         if token==self.ids['im_start']:

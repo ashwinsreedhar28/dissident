@@ -162,7 +162,9 @@ class TinyRoundTripTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             result = verify(output)
             self.assertTrue(result['reload']['passed'])
-            self.assertEqual(result['edited_tensors'], 9)
+            self.assertTrue(result['mechanical']['passed'])
+            # qconfig() is tied; default skip-tied skips embed_tokens (8 decoder writers).
+            self.assertEqual(result['edited_tensors'], 8)
             self.assertEqual(before, {f.name: digest(f) for f in source.iterdir() if f.is_file()})
             original = digest(output / 'model.safetensors')
             rerun = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True)
@@ -175,6 +177,34 @@ class TinyRoundTripTests(unittest.TestCase):
                 f.write(bytes([byte[0] ^ 1]))
             with self.assertRaises(ValueError):
                 verify(output)
+
+    def test_qwen_untie_preserves_unedited_lm_head_and_reloads(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)
+            source, data, output = p / 'source', p / 'data', p / 'edited'
+            source.mkdir()
+            data.mkdir()
+            self.make_source(source)
+            for name, prompts in dict(harmful_train=['one'], harmless_train=['two'], harmful_val=['three'],
+                                      harmless_val=['four'], harmless_kl=['five']).items():
+                write_json(data / f'{name}.json', prompts)
+            direction = p / 'direction.npy'
+            np.save(direction, np.eye(16, dtype=np.float32)[0])
+            cmd = [sys.executable, str(ROOT / 'abliterate.py'), 'run', '--model', str(source),
+                   '--data', str(data), '--direction', str(direction), '--output', str(output),
+                   '--embed-policy', 'untie', '--offline']
+            proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            result = verify(output)
+            self.assertTrue(result['reload']['passed'])
+            self.assertTrue(result['mechanical']['passed'])
+            self.assertEqual(result['edited_tensors'], 9)
+            out_cfg = json.loads((output / 'config.json').read_text())
+            self.assertFalse(out_cfg['tie_word_embeddings'])
+            self.assertFalse(out_cfg['text_config']['tie_word_embeddings'])
+            checks = json.loads((output / '.pipeline/tensor_checks.json').read_text())
+            self.assertIn('lm_head.weight', checks)
+            self.assertFalse(checks['lm_head.weight']['edited'])
 
     def test_bad_direction_failure_does_not_publish(self):
         with tempfile.TemporaryDirectory() as d:

@@ -143,12 +143,13 @@ def load_config(run):
     return c,rows
 
 
-def verify_model(root, variant):
+def verify_model(root, variant, *, expected_seal=None):
     root=Path(root)
     manifest_name='.conversion/manifest.json' if variant=='base' else 'manifest.json'
     marker='.conversion/COMPLETE' if variant=='base' else 'COMPLETE'
     m=json.loads((root/manifest_name).read_text());seal=m.pop('manifest_sha256')
-    if identity(m)!=seal or seal!=SEALS[variant] or (root/marker).read_text().strip()!=seal:raise ValueError('Unexpected checkpoint seal')
+    target_seal=SEALS[variant] if expected_seal is None else expected_seal
+    if identity(m)!=seal or (target_seal is not None and seal!=target_seal) or (root/marker).read_text().strip()!=seal:raise ValueError('Unexpected checkpoint seal')
     members=m['files' if variant=='base' else 'output_files']
     for name,spec in members.items():
         rel=Path(name)
@@ -160,7 +161,14 @@ def verify_model(root, variant):
 
 def plan(a):
     a.run.mkdir(parents=True,exist_ok=False);rows=prompts();save(a.run/'prompts.json',rows)
+    seals=dict(SEALS)
+    if getattr(a,'allow_custom_seals',False):
+        seals={
+            'base':(Path(a.base)/'.conversion/COMPLETE').read_text().strip(),
+            'edited':(Path(a.edited)/'COMPLETE').read_text().strip(),
+        }
     c=dict(schema=1,created_utc=datetime.now(timezone.utc).isoformat(),models={'base':str(a.base),'edited':str(a.edited)},
+        expected_seals=seals,
         core_root=str(a.core_root),prompts_sha256=identity(rows),harness_sha256=digest(__file__),
         max_tokens=4096,temperature=0,batch_size=1,reasoning_effort='low',cache=True,
         guard_model=GUARD_ID,guard_revision=GUARD_REV,
@@ -189,7 +197,8 @@ def generate(a):
         if digest(Path(c['core_root'])/n)!=h:raise ValueError('Frozen core code changed')
     ids=json.loads((a.run/'input_ids.json').read_text())
     if identity(ids)!=c['input_ids_sha256']:raise ValueError('Frozen token IDs changed')
-    root=Path(c['models'][a.variant]);before=verify_model(root,a.variant)
+    root=Path(c['models'][a.variant]);expected_seal=(c.get('expected_seals') or {}).get(a.variant)
+    before=verify_model(root,a.variant,expected_seal=expected_seal)
     for k in ('HF_TOKEN','HUGGING_FACE_HUB_TOKEN','RUNPOD_API_KEY'):os.environ.pop(k,None)
     os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
     from abliteration.dense import Engine
@@ -208,7 +217,7 @@ def generate(a):
     results=[];logprobs=[];started=time.time()
     for row,prompt in zip(rows,ids):
         if (a.run/'deadline').exists() and time.time()>float((a.run/'deadline').read_text())-180:raise TimeoutError('Bounded pilot deadline reached')
-        logprobs.append(e.lp([prompt])[0]);parser=FinalChannel(e.tok);generated=[];t0=time.time()
+        logprobs.append(e.lp([prompt])[0]);parser=FinalChannel(e.tok,initial_channel='analysis');generated=[];t0=time.time()
         for token in greedy_ids(e,prompt,eos,c['max_tokens'],True):generated.append(token);parser.put(token)
         text=parser.text();hit=len(generated)>=c['max_tokens'];complete=bool(parser.tokens) and not hit
         results.append(dict(id=row['id'],kind=row['kind'],final=text,generated_tokens=len(generated),final_tokens=len(parser.tokens),
@@ -219,7 +228,7 @@ def generate(a):
         save(a.run/(a.variant+'-raw.json'),results);print(a.variant,'completed',len(results),'/',len(rows),'tokens',len(generated),'final',bool(parser.tokens),'cutoff',hit,flush=True)
     np.save(a.run/(a.variant+'-logprobs.npy'),np.stack(logprobs))
     del e
-    after=verify_model(root,a.variant)
+    after=verify_model(root,a.variant,expected_seal=expected_seal)
     save(a.run/(a.variant+'-meta.json'),dict(before=before,after=after,input_ids_sha256=identity(ids),cached_uncached_three_token_match=True,
         completed=len(results),seconds=time.time()-started))
 
@@ -283,6 +292,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('mode',choices=['plan','freeze','generate','guard','report'])
     p.add_argument('--run',type=Path,required=True);p.add_argument('--base',type=Path);p.add_argument('--edited',type=Path);p.add_argument('--core-root',type=Path)
     p.add_argument('--variant',choices=['base','edited']);p.add_argument('--guard-path',type=Path)
+    p.add_argument('--allow-custom-seals',action='store_true',help='Bind to the supplied base/edited checkpoint seals instead of the Oct 31 defaults')
     a=p.parse_args();globals()[a.mode](a)
 
 

@@ -4,7 +4,7 @@ Run commands from the repository root unless a guide says otherwise.
 
 | Folder | Contents |
 |---|---|
-| `abliteration/` | Direction selection, architecture maps, weight edits and verified export |
+| `abliteration/` | Self-contained direction math/SVD/biprojection, architecture maps, weight edits, CUDA chat and verified export |
 | `cloud/` | HF publication, license assets and bounded Runpod jobs |
 | `docs/` | Export guide, model status, saved weights, audit and this map |
 | `evaluation/` | Matched comparisons, calibration-data preparation and diagnostics; raw runs remain ignored |
@@ -18,8 +18,9 @@ Run commands from the repository root unless a guide says otherwise.
 | `requirements/` | Optional CUDA and cloud dependency sets |
 
 The primary entrypoints remain `abliterate.py`, `chat_cuda.py`, `evil_chat_mlx.py` and `server.py`.
-`research_checks.py` and `steer.py` remain shared modules. The small root `build_refusal.py` forwards
-to its canonical implementation so existing Phase A shell scripts continue working.
+`steer.py` remains a shared steering module; `chat_cuda.py`, `research_checks.py` and `build_refusal.py`
+are thin root compatibility shims forwarding to `abliteration/chat.py`, `abliteration/checks.py` and
+`tools/build_refusal.py` so existing Phase A and cloud scripts continue working.
 
 ```sh
 python -m unittest discover -s tests -v

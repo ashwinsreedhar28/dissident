@@ -46,7 +46,7 @@ def run(args):
     tokens=list(greedy_ids(engine,prompt,eos,2048,True))
     if job['config']['model_type']=='gpt_oss':
         from abliteration.harmony_chat import FinalChannel
-        channel=FinalChannel(engine.tok)
+        channel=FinalChannel(engine.tok,initial_channel='analysis')
         for token in tokens:channel.put(token)
         text=channel.text()
     else:text=engine.tok.decode(tokens,skip_special_tokens=True)

@@ -5,23 +5,43 @@ import hashlib
 import numpy as np
 
 
+from .architecture import layer_index
+from .math import basis_for_layer
+
+
 def transform(w, mode, r):
     import torch
     if w.dtype != torch.bfloat16:
         raise ValueError('Only bf16 residual writers may be edited')
+    basis = torch.as_tensor(r, device=w.device, dtype=torch.float32)
+    if basis.ndim == 2 and basis.shape[0] == 1:
+        basis = basis[0]
     # Identical operations for the in-memory reference and shard export.
+    if basis.ndim == 1:
+        if mode == 'embedding':
+            out = torch.empty_like(w)
+            for s in range(0, len(w), 4096):
+                v = w[s:s + 4096].float()
+                out[s:s + 4096] = (v - torch.outer(v @ basis, basis)).to(w.dtype)
+            return out
+        v = w.float()
+        return (v - (torch.outer(basis, basis @ v) if mode == 'linear' else (v @ basis) * basis)).to(w.dtype)
+    if basis.ndim != 2:
+        raise ValueError(f'Expected 1D or 2D projector basis, got {basis.ndim}D')
     if mode == 'embedding':
         out = torch.empty_like(w)
         for s in range(0, len(w), 4096):
             v = w[s:s + 4096].float()
-            out[s:s + 4096] = (v - torch.outer(v @ r, r)).to(w.dtype)
+            out[s:s + 4096] = (v - (v @ basis.T) @ basis).to(w.dtype)
         return out
     v = w.float()
-    return (v - (torch.outer(r, r @ v) if mode == 'linear' else (v @ r) * r)).to(w.dtype)
+    if mode == 'linear':
+        return (v - basis.T @ (basis @ v)).to(w.dtype)
+    return (v - (v @ basis.T) @ basis).to(w.dtype)
 
 
 class Engine:
-    def __init__(self, source, config, batch_size=2, trust_remote_code=False):
+    def __init__(self, source, config, batch_size=2, trust_remote_code=False, embed_policy='skip-tied'):
         import torch
         if not trust_remote_code:
             raise ValueError('Kimi requires --trust-remote-code for the pinned snapshot')
@@ -37,7 +57,8 @@ class Engine:
         torch.manual_seed(0)
         torch.set_grad_enabled(False)
         self.torch, self.bs = torch, batch_size
-        self.source, self.config = source, config
+        self.source, self.config, self.embed_policy = source, config, embed_policy
+        self.device = 'cuda'
         self.tok = AutoTokenizer.from_pretrained(source, trust_remote_code=True, local_files_only=True)
         self.model = AutoModelForCausalLM.from_pretrained(source, trust_remote_code=True,
             torch_dtype=torch.bfloat16, device_map='cuda:0', local_files_only=True)
@@ -123,19 +144,22 @@ class Engine:
     @contextmanager
     def ablated(self, r):
         t = self.torch
-        r = t.as_tensor(r, device='cuda')
-        def hook(mod, args, out):
-            def project(v):
-                f = v.float()
-                return (f - (f @ r)[..., None] * r).to(v.dtype)
-            return (project(out[0]),) + out[1:] if isinstance(out, tuple) else project(out)
+        def make_hook(layer_idx):
+            basis = t.as_tensor(basis_for_layer(r, layer_idx), device='cuda', dtype=t.float32)
+            def hook(mod, args, out):
+                def project(v):
+                    f = v.float()
+                    return (f - (f @ basis.T) @ basis).to(v.dtype)
+                return (project(out[0]),) + out[1:] if isinstance(out, tuple) else project(out)
+            return hook
         handles = []
         try:
-            handles.append(self.model.model.embed_tokens.register_forward_hook(hook))
-            for layer in self.model.model.layers:
-                handles.append(layer.self_attn.register_forward_hook(hook))
+            handles.append(self.model.model.embed_tokens.register_forward_hook(make_hook(0)))
+            for i, layer in enumerate(self.model.model.layers):
+                h = make_hook(i)
+                handles.append(layer.self_attn.register_forward_hook(h))
                 mlp = layer.block_sparse_moe if hasattr(layer, 'block_sparse_moe') else layer.mlp
-                handles.append(mlp.register_forward_hook(hook))
+                handles.append(mlp.register_forward_hook(h))
             yield
         finally:
             for h in handles:
@@ -160,52 +184,104 @@ class Engine:
         from .architecture import writers
         # Writer membership is verified against checkpoint headers before this process starts.
         from .storage import inventory
-        modes = writers(self.config, inventory(self.source))
+        modes = writers(self.config, inventory(self.source), embed_policy=self.embed_policy)
         params = dict(self.model.named_parameters())
-        r = self.torch.as_tensor(r, device='cuda')
         for key, mode in modes.items():
             if key not in params:
                 raise ValueError(f'Runtime writer does not match source: {key}')
             w = params[key]
             if w.dtype != self.torch.bfloat16:
                 raise ValueError(f'Writer not bf16: {key}')
-            w.copy_(transform(w, mode, r))
+            basis = self.torch.as_tensor(basis_for_layer(r, layer_index(key)), device='cuda', dtype=self.torch.float32)
+            w.copy_(transform(w, mode, basis))
         self.torch.cuda.empty_cache()
 
-    def projection(self, prompts, r):
+    def projection_details(self, prompts, r):
         t = self.torch
-        r = t.as_tensor(r, device='cuda')
-        sums, count = np.zeros(self.n_layers + 1), 0
+        dev = self.device
+        bases = [t.as_tensor(basis_for_layer(r, min(i, self.n_layers - 1)), device=dev, dtype=t.float32)
+                 for i in range(self.n_layers + 1)]
+        resid = np.zeros(self.n_layers + 1)
+        cum_delta = np.zeros(self.n_layers)
+        layer_delta = np.zeros(self.n_layers)
+        count = 0
         batches = [self.encode(p) for p in prompts]
         for s in range(0, len(batches), self.bs):
             x, lens = self.padded(batches[s:s + self.bs])
-            valid = t.arange(x.shape[1], device='cuda')[None] < lens[:, None]
+            valid = t.arange(x.shape[1], device=dev)[None] < lens[:, None]
+            captured = {}
             def take(i, h):
-                sums[i] += float(((h.float() @ r).abs() * valid).sum())
+                captured[i] = h.float()
             with self.recording(take):
                 self.model.model(input_ids=x, use_cache=False)
+            h0 = captured[0]
+            for i in range(self.n_layers + 1):
+                b = bases[i]
+                proj = captured[i] @ b.T
+                mag = proj[..., 0].abs() if b.shape[0] == 1 else t.linalg.vector_norm(proj, dim=-1)
+                resid[i] += float((mag * valid).sum())
+            for i in range(self.n_layers):
+                b = bases[i]
+                c_proj = (captured[i + 1] - h0) @ b.T
+                c_mag = c_proj[..., 0].abs() if b.shape[0] == 1 else t.linalg.vector_norm(c_proj, dim=-1)
+                cum_delta[i] += float((c_mag * valid).sum())
+                d_proj = (captured[i + 1] - captured[i]) @ b.T
+                d_mag = d_proj[..., 0].abs() if b.shape[0] == 1 else t.linalg.vector_norm(d_proj, dim=-1)
+                layer_delta[i] += float((d_mag * valid).sum())
             count += int(lens.sum())
-        return sums / count
+        return dict(resid=resid / count, cum_delta=cum_delta / count, layer_delta=layer_delta / count)
 
-    def probe(self, batches):
+    def projection(self, prompts, r):
+        return self.projection_details(prompts, r)['resid']
+
+    def probe(self, batches, steps=3):
         scores, ids = [], [list(x) for x in batches]
-        for _ in range(3):
+        for _ in range(steps):
             lp = self.lp(ids)
             scores.append(lp)
             for seq, token in zip(ids, lp.argmax(-1)):
                 seq.append(int(token))
         return np.stack(scores)
 
+    def rollout(self, batches, max_new_tokens=16, eos_ids=None):
+        """Short greedy rollout returning generated token ID lists (no prompt tokens)."""
+        t = self.torch
+        dev = self.device
+        eos = set(eos_ids or ())
+        if not eos and self.tok.eos_token_id is not None:
+            e = self.tok.eos_token_id
+            eos.update(e if isinstance(e, list) else [e])
+        outputs = []
+        for seq in batches:
+            ids = list(seq)
+            gen = []
+            cache = None
+            for step in range(max_new_tokens):
+                x = t.tensor([ids if step == 0 else ids[-1:]], device=dev)
+                out = self.model.model(input_ids=x, past_key_values=cache, use_cache=True)
+                cache = out.past_key_values
+                h = out.last_hidden_state[:, -1]
+                logits = self.readout(h) if hasattr(self, 'readout') else self.model.lm_head(h)
+                tok_id = int(logits.argmax(-1).item())
+                if tok_id in eos:
+                    break
+                ids.append(tok_id)
+                gen.append(tok_id)
+            outputs.append(gen)
+        return outputs
 
-def export_shard(source, target, modes, r):
+
+def export_shard(source, target, modes, r, *, untie_key=None, embed_tensor_key=None):
     import torch
     from safetensors.torch import load_file, save_file
     weights = load_file(str(source), device='cpu')
-    direction = torch.as_tensor(r, device='cuda')
     expected = {}
+    if untie_key and embed_tensor_key and embed_tensor_key in weights:
+        weights[untie_key] = weights[embed_tensor_key].detach().clone().contiguous()
     for key in list(weights):
         if key in modes:
-            weights[key] = transform(weights[key].cuda(), modes[key], direction).cpu().contiguous()
+            basis = torch.as_tensor(basis_for_layer(r, layer_index(key)), device='cuda', dtype=torch.float32)
+            weights[key] = transform(weights[key].cuda(), modes[key], basis).cpu().contiguous()
         expected[key] = hashlib.sha256(weights[key].view(torch.uint8).numpy().tobytes()).hexdigest()
     save_file(weights, str(target), metadata={'format': 'pt'})
     del weights

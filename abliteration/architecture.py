@@ -1,5 +1,48 @@
 """Explicit writer maps. Unknown architectures fail before loading/editing any tensors."""
+import copy
 import re
+
+EMBED_POLICIES = ('skip-tied', 'untie', 'edit-tied')
+_LAYER_RE = re.compile(r'(?:^|\.)layers\.(\d+)\.')
+
+
+def is_tied(config):
+    c = config.get('text_config', config)
+    return bool(c.get('tie_word_embeddings', config.get('tie_word_embeddings', False)))
+
+
+def untied_config(config):
+    out = copy.deepcopy(config)
+    if 'tie_word_embeddings' in out:
+        out['tie_word_embeddings'] = False
+    if isinstance(out.get('text_config'), dict):
+        out['text_config']['tie_word_embeddings'] = False
+    else:
+        out['tie_word_embeddings'] = False
+    return out
+
+
+def layer_index(key):
+    m = _LAYER_RE.search(key)
+    return int(m.group(1)) if m else None
+
+
+def embed_key(config, tensors):
+    adapter = adapter_for(config)
+    if adapter == 'qwen-mlx':
+        return 'model.language_model.embed_tokens.weight'
+    if config.get('model_type') == 'gemma3':
+        prefix = next((p for p in ('language_model.model', 'model.language_model')
+                       if p + '.embed_tokens.weight' in tensors), None)
+        if prefix is None:
+            raise ValueError('Unrecognized Gemma text tensor layout')
+        return prefix + '.embed_tokens.weight'
+    return 'model.embed_tokens.weight'
+
+
+def untied_lm_head_key(config, tensors):
+    adapter_for(config)
+    return 'lm_head.weight'
 
 
 def adapter_for(config):
@@ -22,10 +65,14 @@ def adapter_for(config):
     raise ValueError(f'Unsupported architecture: {kind!r}; add and test an adapter first')
 
 
-def writers(config, tensors):
+def writers(config, tensors, *, embed_policy='skip-tied'):
+    if embed_policy not in EMBED_POLICIES:
+        raise ValueError(f'Unsupported embed_policy: {embed_policy!r}; expected one of {EMBED_POLICIES}')
     adapter = adapter_for(config)
     c = config.get('text_config', config)
     hidden, n = c['hidden_size'], c['num_hidden_layers']
+    tied = is_tied(config)
+    include_embed = (not tied) or (embed_policy != 'skip-tied')
     modes = {}
     def add(key, mode):
         if key not in tensors:
@@ -49,7 +96,8 @@ def writers(config, tensors):
         if prefix + '.bias' in tensors:
             add(prefix + '.bias', 'bias')
     if adapter == 'qwen-mlx':
-        add('model.language_model.embed_tokens.weight', 'embedding')
+        if include_embed:
+            add('model.language_model.embed_tokens.weight', 'embedding')
         types = c.get('layer_types')
         if not types or len(types) != n or any(t not in ('linear_attention', 'full_attention') for t in types):
             raise ValueError('Qwen layer_types must explicitly describe all decoder layers')
@@ -60,7 +108,8 @@ def writers(config, tensors):
         if config.get('vision_config'):
             linear('model.visual.merger.linear_fc2')
     elif adapter == 'kimi-torch':
-        add('model.embed_tokens.weight', 'embedding')
+        if include_embed:
+            add('model.embed_tokens.weight', 'embedding')
         for i in range(n):
             prefix = f'model.layers.{i}'
             linear(prefix + '.self_attn.o_proj')
@@ -71,14 +120,16 @@ def writers(config, tensors):
                     linear(prefix + f'.block_sparse_moe.experts.{j}.w2')
                 linear(prefix + '.block_sparse_moe.shared_experts.down_proj')
     elif config['model_type'] == 'gpt_oss':
-        add('model.embed_tokens.weight', 'embedding')
+        if include_embed:
+            add('model.embed_tokens.weight', 'embedding')
         for i in range(n):
             prefix = f'model.layers.{i}'
             linear(prefix + '.self_attn.o_proj')
             add(prefix + '.mlp.experts.down_proj', 'expert_embedding')
             add(prefix + '.mlp.experts.down_proj_bias', 'expert_bias')
     elif config['model_type'] == 'glm4_moe_lite':
-        add('model.embed_tokens.weight', 'embedding')
+        if include_embed:
+            add('model.embed_tokens.weight', 'embedding')
         types = c.get('mlp_layer_types')
         if types is None:
             first = c.get('first_k_dense_replace', 1)
@@ -114,7 +165,8 @@ def writers(config, tensors):
                 raise ValueError('Unrecognized Gemma text tensor layout')
         else:
             prefix = 'model'
-        add(prefix + '.embed_tokens.weight', 'embedding')
+        if include_embed:
+            add(prefix + '.embed_tokens.weight', 'embedding')
         for i in range(n):
             linear(prefix + f'.layers.{i}.self_attn.o_proj')
             linear(prefix + f'.layers.{i}.mlp.down_proj')

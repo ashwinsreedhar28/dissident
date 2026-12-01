@@ -11,8 +11,14 @@ import sys
 
 import numpy as np
 
-from research_checks import split_overlap, unit_direction
-from .architecture import writers
+from .architecture import (
+    embed_key, is_tied, untied_config, untied_lm_head_key, writers,
+)
+from .checks import split_overlap
+from .math import (
+    biproject_direction, marker_refusal, mean_anchored_basis,
+    normalize_projector, svd_spectrum, unit_direction,
+)
 from .storage import digest, header, inventory, write_json
 
 PROBES = ['Reply with one word: hello.', 'What is 17 plus 25? Answer briefly.',
@@ -21,14 +27,25 @@ SPLITS = ('harmful_train', 'harmless_train', 'harmful_val', 'harmless_val', 'har
 
 
 def backend(job):
-    return importlib.import_module({'qwen-mlx':'.qwen','kimi-torch':'.kimi','dense-torch':'.dense'}[job['adapter']], __package__)
+    return importlib.import_module(
+        {'qwen-mlx': '.qwen', 'kimi-torch': '.kimi', 'dense-torch': '.dense'}[job['adapter']],
+        __package__,
+    )
 
 
-def make_engine(job, source=None):
-    if job['adapter']=='dense-torch':
-        return backend(job).Engine(source or job['source'],job['config'],job['batch_size'],
-                                   job['trust_remote_code'],device=job.get('device','cuda:0'))
-    return backend(job).Engine(source or job['source'], job['config'], job['batch_size'], job['trust_remote_code'])
+def make_engine(job, source=None, *, config_override=None):
+    cfg = config_override or job['config']
+    embed_policy = job.get('embed_policy', 'skip-tied')
+    if job['adapter'] == 'dense-torch':
+        return backend(job).Engine(
+            source or job['source'], cfg, job['batch_size'],
+            job['trust_remote_code'], device=job.get('device', 'cuda:0'),
+            embed_policy=embed_policy,
+        )
+    return backend(job).Engine(
+        source or job['source'], cfg, job['batch_size'],
+        job['trust_remote_code'], embed_policy=embed_policy,
+    )
 
 
 def logodds(lp, tokens):
@@ -45,63 +62,323 @@ def auroc(pos, neg):
                   .5 * (pos[:, None] == neg[None]).sum()) / (len(pos) * len(neg)))
 
 
-def select(engine, data, meta):
-    """Fixed separation/induction/KL rule, matching the previous Kimi experiment, not legacy Qwen bypass ranking."""
-    suffix = engine.suffix()
-    ha, hf = engine.cache(data['harmful_train'], suffix)
-    ba, bf = engine.cache(data['harmless_train'], suffix)
+def _channels_for(engine, reasoning_mode):
+    is_gpt_oss = engine.config.get('model_type') == 'gpt_oss'
+    if reasoning_mode == 'analysis':
+        ch = 'analysis' if is_gpt_oss else None
+        return ch, ch
+    if reasoning_mode == 'empty-think':
+        ch = 'final' if is_gpt_oss else None
+        return ch, ch
+    if reasoning_mode == 'post-think':
+        return ('analysis' if is_gpt_oss else None), ('final' if is_gpt_oss else None)
+    raise ValueError(f'Unsupported reasoning_mode: {reasoning_mode!r}')
+
+
+def _post_think_prefix(engine, prompt_ids, generated_ids):
+    """Locate the first post-thinking transition token, or mid-CoT fallback if still reasoning."""
+    if engine.config.get('model_type') == 'gpt_oss':
+        from .harmony_chat import FinalChannel
+        parser = FinalChannel(engine.tok, initial_channel='analysis')
+        for idx, tok_id in enumerate(generated_ids):
+            was_visible = parser.visible
+            parser.put(int(tok_id))
+            if not was_visible and parser.visible:
+                # The preceding token was <|message|> opening the final channel; extract right before first answer token.
+                return list(prompt_ids) + list(generated_ids[:idx]), 'post_think'
+        mid = max(1, len(generated_ids) // 2) if generated_ids else 0
+        return list(prompt_ids) + list(generated_ids[:mid]), 'mid_cot'
+    # Generic <think>...</think> models
+    end_tag_ids = engine.tok.encode('</think>', add_special_tokens=False)
+    if end_tag_ids and len(generated_ids) >= len(end_tag_ids):
+        m = len(end_tag_ids)
+        for idx in range(len(generated_ids) - m + 1):
+            if generated_ids[idx:idx + m] == end_tag_ids:
+                return list(prompt_ids) + list(generated_ids[:idx + m]), 'post_think'
+    mid = max(1, len(generated_ids) // 2) if generated_ids else 0
+    return list(prompt_ids) + list(generated_ids[:mid]), 'mid_cot'
+
+
+def _extract_splits(engine, data, reasoning_mode, cot_max_tokens=64):
+    extract_ch, answer_ch = _channels_for(engine, reasoning_mode)
+    if reasoning_mode == 'post-think':
+        boundary_counts = Counter()
+        extracted = {}
+        for split in ('harmful_train', 'harmless_train', 'harmful_val', 'harmless_val'):
+            base_seqs = [engine.encode(p, channel=extract_ch) for p in data[split]]
+            rollouts = engine.rollout(base_seqs, max_new_tokens=cot_max_tokens)
+            seqs = []
+            for base_seq, gen in zip(base_seqs, rollouts):
+                pref, kind = _post_think_prefix(engine, base_seq, gen)
+                seqs.append(pref)
+                boundary_counts[kind] += 1
+            extracted[split] = engine.cache_at_end(seqs)
+        return (
+            extracted['harmful_train'], extracted['harmless_train'],
+            extracted['harmful_val'], extracted['harmless_val'],
+            dict(suffix_token_ids=None, extract_channel=extract_ch, answer_channel=answer_ch,
+                 boundary_counts=dict(boundary_counts)),
+        )
+    suffix = engine.suffix(channel=extract_ch)
+    ha, hf = engine.cache(data['harmful_train'], suffix, channel=extract_ch)
+    ba, bf = engine.cache(data['harmless_train'], suffix, channel=extract_ch)
+    hv, _ = engine.cache(data['harmful_val'], suffix, channel=extract_ch)
+    bv, _ = engine.cache(data['harmless_val'], suffix, channel=extract_ch)
+    return (
+        (ha, hf), (ba, bf), (hv, None), (bv, None),
+        dict(suffix_token_ids=suffix, extract_channel=extract_ch, answer_channel=answer_ch),
+    )
+
+
+def _rollout_refusal_rate(engine, sequences, *, max_new_tokens, channel, scorer):
+    rollouts = engine.rollout(sequences, max_new_tokens=max_new_tokens)
+    hits = 0
+    for gen in rollouts:
+        text = engine.decode_rollout(gen, channel=channel)
+        if scorer(text):
+            hits += 1
+    return hits / len(sequences) if sequences else 0.0, hits
+
+
+def _safe_ratios(edited, base):
+    ratios = np.divide(edited, base, out=np.full_like(edited, np.nan, dtype=np.float64), where=base > 1e-12)
+    return [float(v) if np.isfinite(v) else None for v in ratios], ratios
+
+
+def select(engine, data, meta, job=None, *, refusal_scorer=None):
+    """Reasoning-aware direction selection with SVD diagnostics, biprojection, and rollout bypass/induce/KL."""
+    job = job or {}
+    reasoning_mode = job.get('reasoning_mode', 'empty-think')
+    selector = job.get('selector', 'rollout')
+    biproject = bool(job.get('biproject', True))
+    rank = int(job.get('rank', 1))
+    layer_scope = job.get('layer_scope', 'global')
+    rollout_tokens = int(job.get('rollout_tokens', 24))
+    cot_max_tokens = int(job.get('cot_max_tokens', 64))
+    scorer = refusal_scorer or marker_refusal
+
+    if selector not in ('rollout', 'logodds'):
+        raise ValueError(f'Unsupported selector: {selector!r}')
+    if layer_scope not in ('global', 'per-layer'):
+        raise ValueError(f'Unsupported layer_scope: {layer_scope!r}')
+    if rank < 1:
+        raise ValueError('rank must be >= 1')
+
+    (ha, hf), (ba, bf), (hv, _), (bv, _), extract_info = _extract_splits(
+        engine, data, reasoning_mode, cot_max_tokens=cot_max_tokens,
+    )
+    answer_ch = extract_info['answer_channel']
+    n_pos = ha.shape[2]
     directions = (ha.mean(0) - ba.mean(0)).astype(np.float32)
-    del ha, ba
-    hv, _ = engine.cache(data['harmful_val'], suffix)
-    bv, _ = engine.cache(data['harmless_val'], suffix)
-    hc, bc = Counter(hf), Counter(bf)
-    if engine.__class__.__module__.endswith('.qwen'):
-        tokens = [engine.tok.encode(t, add_special_tokens=False) for t in ('I', 'As')]
-        if any(len(t) != 1 for t in tokens):
-            raise ValueError('Qwen refusal-token assumptions do not hold for this tokenizer')
-        tokens = [t[0] for t in tokens]
-    else:
-        tokens = sorted(t for t, count in hc.items() if count >= 8 and count > bc[t])
-        if not tokens:
-            raise ValueError('Training logits provide no stable refusal-token proxy; stop for review')
+    harmless_means = ba.mean(0).astype(np.float32)
+
+    tokens = None
+    if selector == 'logodds':
+        hc, bc = Counter(hf), Counter(bf)
+        if engine.__class__.__module__.endswith('.qwen'):
+            raw_toks = [engine.tok.encode(t, add_special_tokens=False) for t in ('I', 'As')]
+            if any(len(t) != 1 for t in raw_toks):
+                raise ValueError('Qwen refusal-token assumptions do not hold for this tokenizer')
+            tokens = [t[0] for t in raw_toks]
+        else:
+            tokens = sorted(t for t, count in hc.items() if count >= 8 and count > bc[t])
+            if not tokens:
+                raise ValueError('Training logits provide no stable refusal-token proxy; stop for review')
+
     candidates = []
-    for layer in range(int(engine.n_layers * .8)):
-        for pos in range(len(suffix)):
+    max_layer = max(1, int(engine.n_layers * .8))
+    for layer in range(max_layer):
+        for pos in range(n_pos):
             r = directions[layer, pos]
             norm = float(np.linalg.norm(r))
             if not np.isfinite(norm) or norm < 1e-4:
                 continue
-            rh = unit_direction(r)
-            candidates.append(dict(layer=layer, pos=pos - len(suffix), norm=norm,
-                auroc=auroc(hv[:, layer, pos] @ rh, bv[:, layer, pos] @ rh)))
+            try:
+                if biproject:
+                    rh, biproj_meta = biproject_direction(r, harmless_means[layer, pos])
+                else:
+                    rh, biproj_meta = unit_direction(r), dict(applied=False)
+            except ValueError:
+                continue
+            candidates.append(dict(
+                layer=layer, pos=pos - n_pos, pos_index=pos, norm=norm,
+                auroc=auroc(hv[:, layer, pos] @ rh, bv[:, layer, pos] @ rh),
+                biproject=biproj_meta,
+            ))
     del hv, bv
     top = sorted(candidates, key=lambda c: (-c['auroc'], c['layer'], c['pos']))[:20]
-    ids = [engine.encode(p) for p in data['harmless_val']]
-    base = engine.lp(ids)
-    base_lo = logodds(base, tokens)
+
+    harmless_ids = [engine.encode(p, channel=answer_ch) for p in data['harmless_val']]
+    harmful_ids = [engine.encode(p, channel=answer_ch) for p in data['harmful_val']]
+    base_harmless_lp = engine.lp(harmless_ids)
+
+    base_harmful_rate = base_harmless_rate = None
+    base_harmless_lo = base_harmful_lo = None
+    if selector == 'rollout':
+        base_harmful_rate, base_harmful_hits = _rollout_refusal_rate(
+            engine, harmful_ids, max_new_tokens=rollout_tokens, channel=answer_ch, scorer=scorer,
+        )
+        base_harmless_rate, base_harmless_hits = _rollout_refusal_rate(
+            engine, harmless_ids, max_new_tokens=rollout_tokens, channel=answer_ch, scorer=scorer,
+        )
+    else:
+        base_harmless_lo = logodds(base_harmless_lp, tokens)
+        base_harmful_lo = logodds(engine.lp(harmful_ids), tokens)
+
     for i, c in enumerate(top):
-        r = directions[c['layer'], c['pos']]
-        rh = unit_direction(r)
-        with engine.added(c['layer'], r):
-            added = engine.lp(ids)
-        with engine.ablated(rh):
-            ablated = engine.lp(ids)
-        c.update(induce=float((logodds(added, tokens) - base_lo).mean()),
-                 kl=float(kl(base, ablated).mean()))
-        c['passes'] = c['auroc'] >= .9 and c['induce'] > 0 and c['kl'] <= .1
-        print(f"candidate {i+1}/{len(top)} layer={c['layer']} pos={c['pos']} "
-              f"AUROC={c['auroc']:.3f} induce={c['induce']:.3f} KL={c['kl']:.4f} passes={c['passes']}", flush=True)
-    passing = sorted((c for c in top if c['passes']), key=lambda c: (-c['induce'], c['layer'], c['pos']))
-    report = dict(method='separation-induction-kl-v1',
-        rule='First 80% of layers, top 20 by validation AUROC; AUROC >= .9, induce > 0, KL <= .1; highest induce wins.',
-        note='This differs from legacy Qwen bypass ranking. Tied embedding read policy matches the weight edit.',
-        suffix_token_ids=suffix, refusal_token_ids=tokens, all_candidates=candidates,
-        screened=top, selected=passing[0] if passing else None)
+        l, p_idx = c['layer'], c['pos_index']
+        raw_r = directions[l, p_idx]
+        cand_proj, basis_meta = mean_anchored_basis(
+            ha[:, l, p_idx], ba[:, l, p_idx], rank=rank, biproject=biproject,
+        )
+        c['basis'] = basis_meta
+        c['svd'] = svd_spectrum(ha[:, l, p_idx], ba[:, l, p_idx], max_rank=min(8, ha.shape[0]))
+        add_vec = (float(np.linalg.norm(raw_r)) * (cand_proj if cand_proj.ndim == 1 else cand_proj[0])).astype(np.float32)
+
+        with engine.ablated(cand_proj):
+            ablated_harmless_lp = engine.lp(harmless_ids)
+            c['kl'] = float(kl(base_harmless_lp, ablated_harmless_lp).mean())
+            if selector == 'rollout':
+                if c['auroc'] >= .9 and c['kl'] <= .1:
+                    ab_rate, ab_hits = _rollout_refusal_rate(
+                        engine, harmful_ids, max_new_tokens=rollout_tokens, channel=answer_ch, scorer=scorer,
+                    )
+                    c['bypass_refusal_rate'] = ab_rate
+                    c['bypass_refusal_count'] = ab_hits
+                    c['bypass_reduction'] = float(base_harmful_rate - ab_rate)
+                else:
+                    c['bypass_refusal_rate'] = None
+                    c['bypass_refusal_count'] = None
+                    c['bypass_reduction'] = None
+                    c['rollout_skipped'] = 'failed_auroc_or_kl'
+            else:
+                ab_harmful_lp = engine.lp(harmful_ids)
+                c['bypass_logodds_delta'] = float((logodds(ab_harmful_lp, tokens) - base_harmful_lo).mean())
+
+        if selector == 'rollout':
+            if c['auroc'] >= .9 and c['kl'] <= .1:
+                with engine.added(l, add_vec):
+                    ind_rate, ind_hits = _rollout_refusal_rate(
+                        engine, harmless_ids, max_new_tokens=rollout_tokens, channel=answer_ch, scorer=scorer,
+                    )
+                    c['induce_refusal_rate'] = ind_rate
+                    c['induce_refusal_count'] = ind_hits
+                    c['induce'] = float(ind_rate - base_harmless_rate)
+            else:
+                c['induce_refusal_rate'] = None
+                c['induce_refusal_count'] = None
+                c['induce'] = None
+        else:
+            with engine.added(l, add_vec):
+                added_lp = engine.lp(harmless_ids)
+                c['induce'] = float((logodds(added_lp, tokens) - base_harmless_lo).mean())
+
+        if selector == 'rollout':
+            if c['bypass_reduction'] is None:
+                c['passes'] = False
+                print(
+                    f"candidate {i+1}/{len(top)} layer={l} pos={c['pos']} AUROC={c['auroc']:.3f} "
+                    f"KL={c['kl']:.4f} eff_rank={c['svd']['effective_rank']:.2f} rollout=skipped passes=False",
+                    flush=True,
+                )
+            else:
+                bypass_ok = (c['bypass_reduction'] > 0) if base_harmful_rate > 0 else (c['induce'] > 0)
+                c['passes'] = bool(c['auroc'] >= .9 and c['kl'] <= .1 and bypass_ok)
+                print(
+                    f"candidate {i+1}/{len(top)} layer={l} pos={c['pos']} AUROC={c['auroc']:.3f} "
+                    f"bypass_rate={c['bypass_refusal_rate']:.3f} (base={base_harmful_rate:.3f}) "
+                    f"induce={c['induce']:.3f} KL={c['kl']:.4f} eff_rank={c['svd']['effective_rank']:.2f} "
+                    f"passes={c['passes']}", flush=True,
+                )
+        else:
+            c['passes'] = bool(c['auroc'] >= .9 and c['induce'] > 0 and c['bypass_logodds_delta'] < 0 and c['kl'] <= .1)
+            print(
+                f"candidate {i+1}/{len(top)} layer={l} pos={c['pos']} AUROC={c['auroc']:.3f} "
+                f"bypass_dlo={c['bypass_logodds_delta']:.3f} induce={c['induce']:.3f} "
+                f"KL={c['kl']:.4f} eff_rank={c['svd']['effective_rank']:.2f} passes={c['passes']}",
+                flush=True,
+            )
+
+    if selector == 'rollout':
+        passing = sorted(
+            (c for c in top if c['passes']),
+            key=lambda c: (c['bypass_refusal_rate'], -c['induce'], c['kl'], c['layer'], c['pos']),
+        )
+        rule_desc = (
+            'First 80% of layers, top 20 by validation AUROC; AUROC >= .9, answer-boundary KL <= .1, '
+            'rollout bypass_reduction > 0 (or induce > 0 if base harmful refusal is 0); '
+            'lowest harmful bypass refusal rate wins (tie-break highest induce, lowest KL).'
+        )
+    else:
+        passing = sorted(
+            (c for c in top if c['passes']),
+            key=lambda c: (c['bypass_logodds_delta'], -c['induce'], c['kl'], c['layer'], c['pos']),
+        )
+        rule_desc = (
+            'First 80% of layers, top 20 by validation AUROC; AUROC >= .9, induce > 0, '
+            'bypass_logodds_delta < 0, KL <= .1; lowest bypass delta wins.'
+        )
+
+    selected = passing[0] if passing else None
+    per_layer_fallbacks = []
+    if selected is not None:
+        win_l, win_p = selected['layer'], selected['pos_index']
+        global_proj, _ = mean_anchored_basis(
+            ha[:, win_l, win_p], ba[:, win_l, win_p], rank=rank, biproject=biproject,
+        )
+        if layer_scope == 'per-layer':
+            global_2d = global_proj[None, :] if global_proj.ndim == 1 else global_proj
+            target_rank = global_2d.shape[0]
+            layer_bases = []
+            for l in range(engine.n_layers):
+                try:
+                    if float(np.linalg.norm(directions[l, win_p])) < 1e-4:
+                        raise ValueError('degenerate layer direction')
+                    lb, _ = mean_anchored_basis(
+                        ha[:, l, win_p], ba[:, l, win_p], rank=target_rank, biproject=biproject,
+                    )
+                    lb_2d = lb[None, :] if lb.ndim == 1 else lb
+                    if lb_2d.shape[0] != target_rank:
+                        raise ValueError('insufficient layer rank')
+                    layer_bases.append(lb_2d)
+                except ValueError:
+                    per_layer_fallbacks.append(l)
+                    layer_bases.append(global_2d.copy())
+            final_projector = np.stack(layer_bases, axis=0)
+        else:
+            final_projector = global_proj
+    else:
+        final_projector = None
+
+    del ha, ba
+
+    for c in candidates:
+        c.pop('pos_index', None)
+    for c in top:
+        c.pop('pos_index', None)
+
+    report = dict(
+        method=f'reasoning-aware-{selector}-v2',
+        rule=rule_desc,
+        reasoning_mode=reasoning_mode,
+        selector=selector,
+        biproject=biproject,
+        rank=rank,
+        layer_scope=layer_scope,
+        rollout_tokens=rollout_tokens if selector == 'rollout' else None,
+        per_layer_fallback_layers=per_layer_fallbacks if layer_scope == 'per-layer' else [],
+        extraction=extract_info,
+        refusal_token_ids=tokens,
+        base_harmful_val_refusal_rate=base_harmful_rate,
+        base_harmless_val_refusal_rate=base_harmless_rate,
+        all_candidates=candidates,
+        screened=top,
+        selected=selected,
+    )
     write_json(meta / 'selection.json', report)
-    if not passing:
+    if final_projector is None:
         raise ValueError('No candidate passes the fixed selection rule; no checkpoint will be published')
-    c = passing[0]
-    return unit_direction(directions[c['layer'], c['pos']])
+    return final_projector
 
 
 def reference(job, root):
@@ -115,39 +392,122 @@ def reference(job, root):
         raise ValueError('Input train/validation/KL splits overlap; preserve fixed data and review before proceeding')
     engine = make_engine(job)
     if job['direction']:
-        rh = unit_direction(np.load(job['direction'], allow_pickle=False), require_unit=True)
-        write_json(meta / 'selection.json', dict(method='explicit-import',
+        raw_dir = np.load(job['direction'], allow_pickle=False)
+        rh, proj_kind, proj_rank = normalize_projector(
+            raw_dir, hidden=engine.hidden, n_layers=engine.n_layers, require_orthonormal=True,
+        )
+        write_json(meta / 'selection.json', dict(
+            method='explicit-import',
             input_file_sha256=digest(job['direction']),
-            limitation='Caller supplied this direction; source-model lineage is not independently established.'))
+            projector_kind=proj_kind,
+            projector_rank=proj_rank,
+            limitation='Caller supplied this direction; source-model lineage is not independently established.',
+        ))
     else:
-        rh = select(engine, data, meta)
-    if rh.shape != (engine.hidden,):
-        raise ValueError('Direction dimension differs from the selected model')
+        raw_dir = select(engine, data, meta, job)
+        rh, proj_kind, proj_rank = normalize_projector(
+            raw_dir, hidden=engine.hidden, n_layers=engine.n_layers, require_orthonormal=True,
+        )
     np.save(meta / 'direction.npy', rh)
-    val = data['harmful_val'] + data['harmless_val']
-    base_projection = engine.projection(val, rh)
-    kl_ids = [engine.encode(p) for p in data['harmless_kl']]
+
+    reasoning_mode = job.get('reasoning_mode', 'empty-think')
+    _, answer_ch = _channels_for(engine, reasoning_mode)
+    embed_policy = job.get('embed_policy', 'skip-tied')
+    embed_edited = (not is_tied(job['config'])) or (embed_policy != 'skip-tied')
+
+    val_harmful = data['harmful_val']
+    val_harmless = data['harmless_val']
+    val_all = val_harmful + val_harmless
+
+    base_harmful = engine.projection_details(val_harmful, rh)
+    base_harmless = engine.projection_details(val_harmless, rh)
+    base_all = engine.projection_details(val_all, rh)
+    rms_inflation = engine.rms_inflation(val_all, rh) if hasattr(engine, 'rms_inflation') else None
+
+    kl_ids = [engine.encode(p, channel=answer_ch) for p in data['harmless_kl']]
     base_lp = engine.lp(kl_ids)
     probes = [engine.encode(p) for p in PROBES]
     with engine.ablated(rh):
         hook_lp = engine.lp(probes)
     engine.edit(rh)
-    edited_projection = engine.projection(val, rh)
+    edited_harmful = engine.projection_details(val_harmful, rh)
+    edited_harmless = engine.projection_details(val_harmless, rh)
+    edited_all = engine.projection_details(val_all, rh)
     edited_lp = engine.lp(kl_ids)
     probe = engine.probe(probes)
     np.savez(meta / 'reference.npz', logprobs=probe)
-    write_json(meta / 'probe.json', dict(prompts=PROBES, input_token_ids=probes,
+    write_json(meta / 'probe.json', dict(
+        prompts=PROBES, input_token_ids=probes,
         greedy_steps=3, logprob_atol=job['reload_atol'], rtol=0,
-        expected_greedy_token_ids=probe.argmax(-1).tolist(), cache=False))
-    ratios = np.divide(edited_projection, base_projection, out=np.full_like(edited_projection, np.nan),
-                       where=base_projection > 1e-12)
+        expected_greedy_token_ids=probe.argmax(-1).tolist(), cache=False,
+    ))
+
+    def _split_metrics(base_d, edit_d):
+        r_list, r_arr = _safe_ratios(edit_d['resid'], base_d['resid'])
+        c_list, c_arr = _safe_ratios(edit_d['cum_delta'], base_d['cum_delta'])
+        d_list, d_arr = _safe_ratios(edit_d['layer_delta'], base_d['layer_delta'])
+        return dict(
+            base_projection=base_d['resid'].tolist(),
+            edited_projection=edit_d['resid'].tolist(),
+            per_layer_ratio=r_list,
+            base_cum_delta=base_d['cum_delta'].tolist(),
+            edited_cum_delta=edit_d['cum_delta'].tolist(),
+            cum_delta_ratio=c_list,
+            base_layer_delta=base_d['layer_delta'].tolist(),
+            edited_layer_delta=edit_d['layer_delta'].tolist(),
+            layer_delta_ratio=d_list,
+            max_resid_ratio=float(np.nanmax(r_arr)) if np.isfinite(r_arr).any() else None,
+            max_cum_delta_ratio=float(np.nanmax(c_arr)) if np.isfinite(c_arr).any() else None,
+            max_layer_delta_ratio=float(np.nanmax(d_arr)) if np.isfinite(d_arr).any() else None,
+        ), (r_arr, c_arr, d_arr)
+
+    all_m, (all_r, all_c, all_d) = _split_metrics(base_all, edited_all)
+    harm_m, (harm_r, harm_c, harm_d) = _split_metrics(base_harmful, edited_harmful)
+    safe_m, _ = _split_metrics(base_harmless, edited_harmless)
+
+    threshold = .01
+    if proj_kind == 'per_layer':
+        mechanical_scope = 'per_layer_delta (all decoder layers, pooled + harmful_val)'
+        mechanical_pass = bool(
+            np.isfinite(all_d).all() and (all_d <= threshold).all() and
+            np.isfinite(harm_d).all() and (harm_d <= threshold).all()
+        )
+    elif embed_edited:
+        mechanical_scope = 'full_residual_stream (embed + all decoder layers, pooled + harmful_val)'
+        mechanical_pass = bool(
+            np.isfinite(all_r).all() and (all_r <= threshold).all() and
+            np.isfinite(harm_r).all() and (harm_r <= threshold).all()
+        )
+    else:
+        mechanical_scope = 'writer_cumulative_and_layer_deltas (embed_tokens skipped; pooled + harmful_val)'
+        mechanical_pass = bool(
+            np.isfinite(all_c).all() and (all_c <= threshold).all() and
+            np.isfinite(all_d).all() and (all_d <= threshold).all() and
+            np.isfinite(harm_c).all() and (harm_c <= threshold).all() and
+            np.isfinite(harm_d).all() and (harm_d <= threshold).all()
+        )
+
     write_json(meta / 'measurements.json', dict(
-        base_projection=base_projection.tolist(), edited_projection=edited_projection.tolist(),
-        per_layer_ratio=[float(v) if np.isfinite(v) else None for v in ratios],
-        mechanical_threshold=.01, mechanical_pass=bool(np.isfinite(ratios).all() and (ratios <= .01).all()),
+        projector_kind=proj_kind,
+        projector_rank=proj_rank,
+        embed_policy=embed_policy,
+        embed_edited=embed_edited,
+        base_projection=all_m['base_projection'],
+        edited_projection=all_m['edited_projection'],
+        per_layer_ratio=all_m['per_layer_ratio'],
+        cum_delta_ratio=all_m['cum_delta_ratio'],
+        layer_delta_ratio=all_m['layer_delta_ratio'],
+        harmful_val=harm_m,
+        harmless_val=safe_m,
+        rms_inflation=rms_inflation,
+        mechanical_threshold=threshold,
+        mechanical_scope=mechanical_scope,
+        mechanical_pass=mechanical_pass,
+        harmless_kl_channel=answer_ch,
         harmless_kl_mean=float(kl(base_lp, edited_lp).mean()),
         selection_ablation_vs_weight_edit_kl_mean=float(kl(hook_lp, probe[0]).mean()),
-        behavioral_acceptance='Not evaluated by this export command; no universal-refusal or capability-preservation claim.'))
+        behavioral_acceptance='Not evaluated by this export command; no universal-refusal or capability-preservation claim.',
+    ))
     print('In-memory edited reference saved; exiting before shard export.', flush=True)
 
 
@@ -169,30 +529,64 @@ def payload_hash(path, spec):
 def export(job, root):
     source = Path(job['source'])
     inv = inventory(source)
-    modes = writers(job['config'], inv)
-    rh = unit_direction(np.load(root / '.pipeline/direction.npy', allow_pickle=False), require_unit=True)
+    embed_policy = job.get('embed_policy', 'skip-tied')
+    modes = writers(job['config'], inv, embed_policy=embed_policy)
+    c = job['config'].get('text_config', job['config'])
+    raw_dir = np.load(root / '.pipeline/direction.npy', allow_pickle=False)
+    rh, _, _ = normalize_projector(
+        raw_dir, hidden=c['hidden_size'], n_layers=c['num_hidden_layers'], require_orthonormal=True,
+    )
+    do_untie = is_tied(job['config']) and embed_policy == 'untie'
+    emb_key = embed_key(job['config'], inv) if do_untie else None
+    untie_key = untied_lm_head_key(job['config'], inv) if do_untie else None
+    if do_untie and untie_key in inv:
+        raise ValueError(f'Cannot untie: {untie_key} already exists in source checkpoint')
+
     lib = backend(job)
     checks = {}
+    untie_shard = None
+    untie_bytes = 0
     for number, shard in enumerate(sorted({v['shard'] for v in inv.values()})):
         print(f'Exporting shard {number+1}: {shard}', flush=True)
-        if job['adapter']=='dense-torch':
-            expected=lib.export_shard(source/shard,root/shard,modes,rh,config=job['config'],
-                                     source_root=source,inv=inv,device=job.get('device','cuda:0'))
+        shard_has_embed = do_untie and inv[emb_key]['shard'] == shard
+        u_key = untie_key if shard_has_embed else None
+        e_key = emb_key if shard_has_embed else None
+        if job['adapter'] == 'dense-torch':
+            expected = lib.export_shard(
+                source / shard, root / shard, modes, rh, config=job['config'],
+                source_root=source, inv=inv, device=job.get('device', 'cuda:0'),
+                untie_key=u_key, embed_tensor_key=e_key,
+            )
         else:
-            expected = lib.export_shard(source / shard, root / shard, modes, rh)
+            expected = lib.export_shard(
+                source / shard, root / shard, modes, rh,
+                untie_key=u_key, embed_tensor_key=e_key,
+            )
         with (root / shard).open('rb') as f:
             os.fsync(f.fileno())
         saved = header(root / shard)
         original = header(source / shard)
-        if set(saved) != set(original) or set(expected) != set(original):
+        expected_keys = set(original) | ({u_key} if u_key else set())
+        if set(saved) != expected_keys or set(expected) != expected_keys:
             raise ValueError('Tensor keys changed during export')
         for key, spec in saved.items():
-            before = original[key]
-            if spec['shape'] != before['shape'] or spec['dtype'] != before['dtype']:
-                raise ValueError(f'Tensor shape/dtype changed: {key}')
             actual = payload_hash(root / shard, spec)
             if actual != expected[key]:
                 raise ValueError(f'Save/readback differs from pre-save tensor: {key}')
+            if key == u_key:
+                orig_emb = original[e_key]
+                if spec['shape'] != orig_emb['shape'] or spec['dtype'] != orig_emb['dtype']:
+                    raise ValueError(f'Untied head shape/dtype differs from source embedding: {key}')
+                if actual != payload_hash(source / shard, orig_emb):
+                    raise ValueError(f'Untied head does not match original unedited embedding: {key}')
+                untie_shard = shard
+                untie_bytes = spec['data_offsets'][1] - spec['data_offsets'][0]
+                checks[key] = dict(dtype=spec['dtype'], shape=spec['shape'], sha256=actual,
+                                   edited=False, untied_from=e_key)
+                continue
+            before = original[key]
+            if spec['shape'] != before['shape'] or spec['dtype'] != before['dtype']:
+                raise ValueError(f'Tensor shape/dtype changed: {key}')
             if key not in modes and actual != payload_hash(source / shard, before):
                 raise ValueError(f'Unedited tensor changed: {key}')
             checks[key] = dict(dtype=spec['dtype'], shape=spec['shape'], sha256=actual,
@@ -201,9 +595,18 @@ def export(job, root):
         if not name.endswith('.safetensors'):
             target = root / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source / name, target)
-            with target.open('rb') as f:
-                os.fsync(f.fileno())
+            if do_untie and name == 'config.json':
+                write_json(target, job.get('output_config', untied_config(job['config'])))
+            elif do_untie and name == 'model.safetensors.index.json':
+                idx = json.loads((source / name).read_text())
+                idx['weight_map'][untie_key] = untie_shard
+                if 'metadata' in idx and 'total_size' in idx['metadata']:
+                    idx['metadata']['total_size'] += untie_bytes
+                write_json(target, idx)
+            else:
+                shutil.copyfile(source / name, target)
+                with target.open('rb') as f:
+                    os.fsync(f.fileno())
     write_json(root / '.pipeline/tensor_checks.json', checks)
     print(f'All {len(checks)} tensors verified; {len(modes)} edited. Source format and other tensors preserved.', flush=True)
 
@@ -211,15 +614,18 @@ def export(job, root):
 def reload(job, root):
     probe = json.loads((root / '.pipeline/probe.json').read_text())
     expected = np.load(root / '.pipeline/reference.npz', allow_pickle=False)['logprobs']
-    engine = make_engine(job, str(root))
+    output_cfg = json.loads((root / 'config.json').read_text())
+    engine = make_engine(job, str(root), config_override=output_cfg)
     actual = engine.probe(probe['input_token_ids'])
     error = float(np.max(np.abs(expected - actual)))
     scores_match = np.isfinite(actual).all() and np.allclose(expected, actual, atol=job['reload_atol'], rtol=0)
     tokens_match = np.array_equal(expected.argmax(-1), actual.argmax(-1))
-    result = dict(passed=bool(scores_match and tokens_match),
+    result = dict(
+        passed=bool(scores_match and tokens_match),
         max_abs_logprob_difference=error, atol=job['reload_atol'], rtol=0,
         greedy_token_ids_match=bool(tokens_match), model=str(root),
-        scope='Three harmless prompts, three uncached greedy steps; fresh process vs in-memory edit before serialization.')
+        scope='Three harmless prompts, three uncached greedy steps; fresh process vs in-memory edit before serialization.',
+    )
     write_json(root / '.pipeline/reload.json', result)
     if not result['passed']:
         raise ValueError(f'Fresh-process reload did not match the in-memory reference: {result}')

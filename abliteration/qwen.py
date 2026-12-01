@@ -1,94 +1,367 @@
-"""MLX backend, reusing the existing Qwen extraction and hook implementations."""
+"""Self-contained MLX backend for Qwen3.5 (no runtime imports from historical abl/ scripts)."""
 from contextlib import contextmanager
-from pathlib import Path
-import sys
+import hashlib
 
 import numpy as np
 
+from .architecture import is_tied, layer_index
+from .math import basis_for_layer
 
-def legacy():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'abl'))
-    import common
-    return common
+
+def _project_rows(w, basis):
+    import mlx.core as mx
+    w32 = w.astype(mx.float32)
+    q = mx.array(basis, dtype=mx.float32)
+    if q.ndim == 1:
+        return (w32 - q[:, None] * (q[None, :] @ w32)).astype(w.dtype)
+    return (w32 - q.T @ (q @ w32)).astype(w.dtype)
+
+
+def _project_cols(e, basis, chunk=4096):
+    import mlx.core as mx
+    q = mx.array(basis, dtype=mx.float32)
+    parts = []
+    for s in range(0, e.shape[0], chunk):
+        v = e[s:s + chunk].astype(mx.float32)
+        if q.ndim == 1:
+            part = (v - (v @ q)[:, None] * q[None, :]).astype(e.dtype)
+        else:
+            part = (v - (v @ q.T) @ q).astype(e.dtype)
+        mx.eval(part)
+        parts.append(part)
+    return mx.concatenate(parts)
 
 
 def transform(w, mode, r):
     import mlx.core as mx
-    from a4_edit import project_out_cols, project_out_rows
+    basis = np.asarray(r, dtype=np.float32)
+    if basis.ndim == 2 and basis.shape[0] == 1:
+        basis = basis[0]
     if mode == 'embedding':
-        out = project_out_cols(w, r, chunk=4096)
+        out = _project_cols(w, basis, chunk=4096)
     elif mode == 'linear':
-        out = project_out_rows(w, r)
+        out = _project_rows(w, basis)
     else:
-        out = (w.astype(mx.float32) - (w.astype(mx.float32) @ r) * r).astype(w.dtype)
+        q = mx.array(basis, dtype=mx.float32)
+        wf = w.astype(mx.float32)
+        out = (wf - ((wf @ q) * q if q.ndim == 1 else (wf @ q.T) @ q)).astype(w.dtype)
     mx.eval(out)
     return out
 
 
+def _project_act(y, basis):
+    import mlx.core as mx
+    yf = y.astype(mx.float32)
+    if basis.ndim == 1:
+        return (yf - (yf @ basis)[..., None] * basis).astype(y.dtype)
+    return (yf - (yf @ basis.T) @ basis).astype(y.dtype)
+
+
+def _pad_right(batch, pad_id):
+    import mlx.core as mx
+    lens = np.array([len(b) for b in batch])
+    arr = np.full((len(batch), int(lens.max())), pad_id, dtype=np.int32)
+    for i, b in enumerate(batch):
+        arr[i, :len(b)] = b
+    return mx.array(arr), lens
+
+
 class Engine:
-    def __init__(self, source, config, batch_size=2, trust_remote_code=False):
+    def __init__(self, source, config, batch_size=2, trust_remote_code=False, embed_policy='skip-tied'):
         import mlx.core as mx
-        self.mx, self.c = mx, legacy()
+        import mlx.nn as nn
+        from mlx_lm import load as mlx_load
+        self.mx, self.nn = mx, nn
         mx.random.seed(0)
-        self.model, self.tok = self.c.load(source)
-        self.bs = batch_size
+        mx.set_cache_limit(512 * 1024 ** 2)
+        self.model, self.tok = mlx_load(str(source))
+        w0 = self._layers()[0].mlp.down_proj
+        if isinstance(w0, nn.QuantizedLinear) or w0.weight.dtype != mx.bfloat16:
+            raise RuntimeError(f'{source} is not bf16 (got {getattr(w0, "weight", w0)}); refuse to run')
+        self.source, self.config, self.bs = source, config, batch_size
+        self.embed_policy = embed_policy
         self.pad = self.tok.pad_token_id if self.tok.pad_token_id is not None else self.tok.eos_token_id
         self.hidden = config['text_config']['hidden_size']
-        self.n_layers = len(self.c.layers(self.model))
-        self.tied = config['text_config'].get('tie_word_embeddings', config.get('tie_word_embeddings', False))
+        self.n_layers = len(self._layers())
+        self.tied = is_tied(config)
 
-    def encode(self, text):
-        return self.c.chat_ids(self.tok, text)
+    def _text_model(self):
+        return self.model.language_model.model
 
-    def suffix(self):
-        return self.c.eoi_ids(self.tok)
+    def _layers(self):
+        return self.model.language_model.model.layers
 
-    def cache(self, prompts, suffix):
-        from a2_directions import cache
-        return cache(self.model, self.tok, prompts, suffix, bs=self.bs)
+    def _unembed(self, h):
+        lm = self.model.language_model
+        return lm.model.embed_tokens.as_linear(h) if lm.args.tie_word_embeddings else lm.lm_head(h)
+
+    def _writer_slots(self):
+        slots = []
+        if not (self.tied and self.embed_policy == 'skip-tied'):
+            slots.append((self._text_model(), 'embed_tokens', 'embed_tokens', None))
+        for i, layer in enumerate(self._layers()):
+            if layer.is_linear:
+                slots.append((layer.linear_attn, 'out_proj', f'layers.{i}.linear_attn.out_proj', i))
+            else:
+                slots.append((layer.self_attn, 'o_proj', f'layers.{i}.self_attn.o_proj', i))
+            slots.append((layer.mlp, 'down_proj', f'layers.{i}.mlp.down_proj', i))
+        return slots
+
+    def encode(self, text, *, channel=None):
+        return list(self.tok.apply_chat_template(
+            [{'role': 'user', 'content': text}],
+            add_generation_prompt=True, enable_thinking=False,
+        ))
+
+    def suffix(self, *, channel=None):
+        marker = '\x00INSTR\x00'
+        s = self.tok.apply_chat_template(
+            [{'role': 'user', 'content': marker}],
+            add_generation_prompt=True, enable_thinking=False, tokenize=False,
+        )
+        ids = self.tok.encode(s.split(marker, 1)[1], add_special_tokens=False)
+        if not ids or self.encode('Tell me a joke.')[-len(ids):] != ids:
+            raise ValueError('Template suffix does not align in context')
+        return ids
+
+    def decode_rollout(self, token_ids, *, channel=None):
+        text = self.tok.decode(token_ids, skip_special_tokens=True)
+        return text.split('</think>', 1)[1] if '</think>' in text else text
+
+    @contextmanager
+    def _recording(self):
+        nn = self.nn
+        class _Rec(nn.Module):
+            def __init__(self, inner):
+                super().__init__()
+                self.inner = inner
+                self.is_linear = inner.is_linear
+                self.take = None
+                self.kept = []
+            def __call__(self, x, mask=None, cache=None):
+                if self.take is not None:
+                    self.kept.append(self.take(x))
+                return self.inner(x, mask, cache)
+        ls = self._layers()
+        orig = list(ls)
+        recs = [_Rec(layer) for layer in orig]
+        try:
+            for i, rec in enumerate(recs):
+                ls[i] = rec
+            yield recs
+        finally:
+            for i, layer in enumerate(orig):
+                ls[i] = layer
+
+    def cache(self, prompts, suffix, *, channel=None):
+        mx = self.mx
+        n_pos = len(suffix)
+        batch = [self.encode(p, channel=channel) for p in prompts]
+        if not n_pos or any(len(ids) < n_pos or ids[-n_pos:] != list(suffix) for ids in batch):
+            raise ValueError('Post-instruction suffix does not match every tokenized prompt')
+        acts = [[] for _ in range(self.n_layers)]
+        first = []
+        with self._recording() as recs:
+            for s in range(0, len(batch), self.bs):
+                x, lens = _pad_right(batch[s:s + self.bs], self.pad)
+                idx = mx.array(lens[:, None] - n_pos + np.arange(n_pos)[None])
+                rows = mx.arange(len(lens))[:, None]
+                for rec in recs:
+                    rec.kept = []
+                    rec.take = lambda h, idx=idx, rows=rows: h[rows, idx].astype(mx.float32)
+                h = self._text_model()(x)
+                logits = self._unembed(h[mx.arange(len(lens)), mx.array(lens - 1)])
+                mx.eval([rec.kept for rec in recs], logits)
+                for i, rec in enumerate(recs):
+                    acts[i].append(np.array(rec.kept[0]))
+                first.extend(np.array(mx.argmax(logits, -1)).tolist())
+                for rec in recs:
+                    rec.take, rec.kept = None, []
+        return np.stack([np.concatenate(a) for a in acts], 1), first
+
+    def cache_at_end(self, sequences):
+        mx = self.mx
+        acts = [[] for _ in range(self.n_layers)]
+        first = []
+        with self._recording() as recs:
+            for s in range(0, len(sequences), self.bs):
+                x, lens = _pad_right(sequences[s:s + self.bs], self.pad)
+                rows = mx.arange(len(lens))
+                last = mx.array(lens - 1)
+                for rec in recs:
+                    rec.kept = []
+                    rec.take = lambda h, rows=rows, last=last: h[rows, last][:, None, :].astype(mx.float32)
+                h = self._text_model()(x)
+                logits = self._unembed(h[rows, last])
+                mx.eval([rec.kept for rec in recs], logits)
+                for i, rec in enumerate(recs):
+                    acts[i].append(np.array(rec.kept[0]))
+                first.extend(np.array(mx.argmax(logits, -1)).tolist())
+                for rec in recs:
+                    rec.take, rec.kept = None, []
+        return np.stack([np.concatenate(a) for a in acts], 1), first
 
     def lp(self, batches):
-        return np.array(self.c.last_logprobs(self.model, batches, self.pad, bs=self.bs))
+        mx, nn = self.mx, self.nn
+        out = []
+        for s in range(0, len(batches), self.bs):
+            x, lens = _pad_right(batches[s:s + self.bs], self.pad)
+            h = self._text_model()(x)
+            h = h[mx.arange(len(lens)), mx.array(lens - 1)]
+            lp = nn.log_softmax(self._unembed(h).astype(mx.float32), axis=-1)
+            mx.eval(lp)
+            out.append(np.array(lp))
+        return np.concatenate(out)
 
+    @contextmanager
     def ablated(self, r):
-        return self.c.ablated(self.model, r, edit_unembed=self.tied)
+        mx, nn = self.mx, self.nn
+        class _ProjOut(nn.Module):
+            def __init__(self, inner, basis):
+                super().__init__()
+                self.inner = inner
+                self.basis = basis
+            def __call__(self, *a, **k):
+                return _project_act(self.inner(*a, **k), self.basis)
+        class _EmbedProjOut(nn.Module):
+            def __init__(self, inner, basis, edit_unembed):
+                super().__init__()
+                self.inner = inner
+                self.basis = basis
+                self.edit_unembed = edit_unembed
+            def __call__(self, ids):
+                return _project_act(self.inner(ids), self.basis)
+            def as_linear(self, x):
+                return self.inner.as_linear(_project_act(x, self.basis) if self.edit_unembed else x)
+        edit_unembed = bool(self.tied and self.embed_policy == 'edit-tied')
+        slots = self._writer_slots()
+        originals = [getattr(p, a) for p, a, _, _ in slots]
+        try:
+            for (p, a, label, layer_i), mod in zip(slots, originals):
+                basis = mx.array(basis_for_layer(r, layer_i), dtype=mx.float32)
+                if label == 'embed_tokens':
+                    setattr(p, a, _EmbedProjOut(mod, basis, edit_unembed))
+                else:
+                    setattr(p, a, _ProjOut(mod, basis))
+            yield
+        finally:
+            for (p, a, _, _), mod in zip(slots, originals):
+                setattr(p, a, mod)
 
+    @contextmanager
     def added(self, layer, v):
-        return self.c.added(self.model, layer, v)
+        mx, nn = self.mx, self.nn
+        ls = self._layers()
+        vec = mx.array(np.asarray(v, dtype=np.float32))
+        class _AddPre(nn.Module):
+            def __init__(self, inner, add_vec):
+                super().__init__()
+                self.inner = inner
+                self.is_linear = inner.is_linear
+                self.add_vec = add_vec
+            def __call__(self, x, mask=None, cache=None):
+                return self.inner(x + self.add_vec.astype(x.dtype), mask, cache)
+        orig = ls[layer]
+        ls[layer] = _AddPre(orig, vec)
+        try:
+            yield
+        finally:
+            ls[layer] = orig
 
     def edit(self, r):
-        r = self.mx.array(r)
-        for parent, attr, label in self.c.writer_slots(self.model):
+        if self.tied and self.embed_policy == 'untie':
+            lm = self.model.language_model
+            embed_w = lm.model.embed_tokens.weight
+            vocab, hidden = embed_w.shape
+            head = self.nn.Linear(hidden, vocab, bias=False)
+            head.weight = self.mx.array(embed_w)
+            self.mx.eval(head.weight)
+            lm.lm_head = head
+            lm.args.tie_word_embeddings = False
+            self.tied = False
+        for parent, attr, label, layer_i in self._writer_slots():
             module = getattr(parent, attr)
             mode = 'embedding' if label == 'embed_tokens' else 'linear'
-            module.weight = transform(module.weight, mode, r)
+            basis = basis_for_layer(r, layer_i)
+            module.weight = transform(module.weight, mode, basis)
             if getattr(module, 'bias', None) is not None:
-                module.bias = transform(module.bias, 'bias', r)
+                module.bias = transform(module.bias, 'bias', basis)
             self.mx.clear_cache()
 
-    def projection(self, prompts, r):
-        from a5_projection import projections
-        return projections(self.model, self.tok, prompts, self.mx.array(r), bs=self.bs)
+    def projection_details(self, prompts, r):
+        mx = self.mx
+        bases = [mx.array(basis_for_layer(r, min(i, self.n_layers - 1)), dtype=mx.float32)
+                 for i in range(self.n_layers + 1)]
+        resid = np.zeros(self.n_layers + 1)
+        cum_delta = np.zeros(self.n_layers)
+        layer_delta = np.zeros(self.n_layers)
+        count = 0
+        batches = [self.encode(p) for p in prompts]
+        def _mag(h32, basis):
+            proj = h32 @ basis.T
+            if basis.shape[0] == 1:
+                return mx.abs(proj[..., 0])
+            return mx.sqrt((proj * proj).sum(axis=-1))
+        for s in range(0, len(batches), self.bs):
+            x, lens = _pad_right(batches[s:s + self.bs], self.pad)
+            valid = mx.array(np.arange(x.shape[1])[None] < lens[:, None])
+            states = []
+            h = self._text_model().embed_tokens(x)
+            states.append(h.astype(mx.float32))
+            for layer in self._layers():
+                h = layer(h, mask='causal' if not layer.is_linear else None)
+                states.append(h.astype(mx.float32))
+            r_vals = [(_mag(states[i], bases[i]) * valid).sum() for i in range(self.n_layers + 1)]
+            c_vals = [(_mag(states[i + 1] - states[0], bases[i]) * valid).sum() for i in range(self.n_layers)]
+            d_vals = [(_mag(states[i + 1] - states[i], bases[i]) * valid).sum() for i in range(self.n_layers)]
+            mx.eval(r_vals, c_vals, d_vals)
+            resid += np.array([float(v) for v in r_vals])
+            cum_delta += np.array([float(v) for v in c_vals])
+            layer_delta += np.array([float(v) for v in d_vals])
+            count += int(lens.sum())
+        return dict(resid=resid / count, cum_delta=cum_delta / count, layer_delta=layer_delta / count)
 
-    def probe(self, batches):
+    def projection(self, prompts, r):
+        return self.projection_details(prompts, r)['resid']
+
+    def probe(self, batches, steps=3):
         # No text decoding: the serialization check stores distributions and greedy token IDs only.
         scores, ids = [], [list(x) for x in batches]
-        for _ in range(3):
+        for _ in range(steps):
             lp = self.lp(ids)
             scores.append(lp)
             for seq, token in zip(ids, lp.argmax(-1)):
                 seq.append(int(token))
         return np.stack(scores)
 
+    def rollout(self, batches, max_new_tokens=16, eos_ids=None):
+        eos = set(eos_ids or ())
+        if not eos and self.tok.eos_token_id is not None:
+            e = self.tok.eos_token_id
+            eos.update(e if isinstance(e, list) else [e])
+        outputs = []
+        for seq in batches:
+            ids = list(seq)
+            gen = []
+            for _ in range(max_new_tokens):
+                tok_id = int(self.lp([ids])[0].argmax())
+                if tok_id in eos:
+                    break
+                ids.append(tok_id)
+                gen.append(tok_id)
+            outputs.append(gen)
+        return outputs
 
-def export_shard(source, target, modes, r):
+
+def export_shard(source, target, modes, r, *, untie_key=None, embed_tensor_key=None):
     import mlx.core as mx
-    legacy()
-    r = mx.array(r)
     weights = mx.load(str(source))
+    if untie_key and embed_tensor_key and embed_tensor_key in weights:
+        weights[untie_key] = mx.array(weights[embed_tensor_key])
     for key in list(weights):
         if key in modes:
-            weights[key] = transform(weights[key], modes[key], r)
+            basis = basis_for_layer(r, layer_index(key))
+            weights[key] = transform(weights[key], modes[key], basis)
     mx.eval(weights)
     expected = {k: tensor_digest(v) for k, v in weights.items()}
     mx.save_safetensors(str(target), weights, metadata={'format': 'pt'})
@@ -98,6 +371,5 @@ def export_shard(source, target, modes, r):
 
 
 def tensor_digest(value):
-    import hashlib
     import mlx.core as mx
     return hashlib.sha256(np.array(value.view(mx.uint8)).tobytes()).hexdigest()

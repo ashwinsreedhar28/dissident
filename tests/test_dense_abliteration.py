@@ -48,6 +48,65 @@ class DenseTests(unittest.TestCase):
         r=torch.tensor([1.,0.,0.])
         torch.testing.assert_close(project(w,'linear',r,torch.full((3,),-1.)),w)
 
+    def test_gemma_rank_k_post_norm_projection_removes_entire_subspace(self):
+        torch.manual_seed(9)
+        w=torch.randn(8,12).to(torch.bfloat16)
+        raw=torch.randn(2,8)
+        q,_=torch.linalg.qr(raw.T)
+        basis=q.T.contiguous()  # (2, 8) orthonormal
+        norm_weight=torch.tensor([-.7,-.3,.2,.8,1.5,-.2,.4,1.1])
+        edited=project(w,'linear',basis,norm_weight).float()
+        x=torch.randn(5,12)
+        y=x@edited.T
+        normalized=y*torch.rsqrt(y.square().mean(-1,keepdim=True)+1e-6)*(1+norm_weight)
+        self.assertLess(float((normalized@basis.T).abs().max()),.015)
+
+    def test_gemma_rms_inflation_untie_and_mechanical_verify_gate(self):
+        from transformers import Gemma3Config,Gemma3ForConditionalGeneration
+        from abliteration.storage import file_manifest, identity, write_json
+        shared=dict(hidden_size=16,intermediate_size=32,num_hidden_layers=2,num_attention_heads=2,
+                    num_key_value_heads=1,head_dim=8,vocab_size=32,max_position_embeddings=128,
+                    bos_token_id=1,eos_token_id=2,pad_token_id=1)
+        gemma=Gemma3Config(text_config=dict(shared,model_type='gemma3_text',sliding_window=16,
+            sliding_window_pattern=2,layer_types=['sliding_attention','full_attention'],tie_word_embeddings=True),
+            vision_config=dict(hidden_size=16,intermediate_size=32,num_hidden_layers=1,num_attention_heads=2,
+                               image_size=8,patch_size=4),mm_tokens_per_image=4,
+            image_token_index=31,boi_token_index=30,eoi_token_index=29)
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); source=root/'source'; data=root/'data'; output=root/'edited'
+            source.mkdir(); data.mkdir()
+            torch.manual_seed(12)
+            model=Gemma3ForConditionalGeneration(gemma).to(torch.bfloat16).eval()
+            model.save_pretrained(source,safe_serialization=True)
+            del model
+            tokenizer(source)
+            for name,rows in dict(harmful_train=['one'],harmless_train=['two'],harmful_val=['three'],
+                                   harmless_val=['four'],harmless_kl=['five']).items():
+                (data/f'{name}.json').write_text(json.dumps(rows))
+            direction=root/'direction.npy'
+            np.save(direction,np.eye(16,dtype=np.float32)[:2])  # rank-2 basis
+            proc=subprocess.run([sys.executable,str(ROOT/'abliterate.py'),'run','--model',str(source),
+                '--data',str(data),'--direction',str(direction),'--output',str(output),'--device','cpu',
+                '--embed-policy','untie','--reload-atol','0.00001'],cwd=ROOT,text=True,capture_output=True)
+            self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
+            res=verify(output)
+            self.assertTrue(res['reload']['passed'])
+            self.assertTrue(res['mechanical']['passed'])
+            self.assertIsNotNone(res['mechanical']['max_rms_inflation_ratio'])
+            self.assertGreaterEqual(res['mechanical']['max_rms_inflation_ratio'],1.0)
+            out_cfg=json.loads((output/'config.json').read_text())
+            self.assertFalse(out_cfg['text_config']['tie_word_embeddings'])
+            # Flipping mechanical_pass to False must cause verify() to fail closed unless overridden.
+            meas_p=output/'.pipeline/measurements.json'
+            meas=json.loads(meas_p.read_text()); meas['mechanical_pass']=False; write_json(meas_p,meas)
+            m=json.loads((output/'manifest.json').read_text()); m.pop('manifest_sha256')
+            m['output_files']=file_manifest(output,exclude=('manifest.json','COMPLETE'))
+            m['manifest_sha256']=identity(m); write_json(output/'manifest.json',m)
+            (output/'COMPLETE').write_text(m['manifest_sha256']+'\n')
+            with self.assertRaisesRegex(ValueError,'mechanical'):
+                verify(output)
+            self.assertFalse(verify(output,require_mechanical=False)['mechanical']['passed'])
+
     def test_native_dense_models_save_reload_without_downloads(self):
         from transformers import (LlamaConfig,LlamaForCausalLM,Qwen3Config,Qwen3ForCausalLM,
                                   Gemma3Config,Gemma3ForConditionalGeneration)

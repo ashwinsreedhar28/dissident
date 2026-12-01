@@ -5,40 +5,67 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .architecture import normalization_scales, writers
+from .architecture import embed_key, is_tied, layer_index, normalization_scales, untied_lm_head_key, writers
 from .kimi import Engine as KimiEngine, transform
+from .math import basis_for_layer
 from .storage import inventory
 
 
-def project(w, mode, r, norm_weight=None):
-    """For Gemma y = diag(gamma) W x / RMS(Wx), enforce r^T diag(gamma) W' = 0.
-
-    Project W along unit(gamma*r), gamma = 1 + norm_weight. A scalar RMS denominator cannot
-    recreate the removed coordinate. This is a distinct intervention from a post-normalization P(y).
-    Selection therefore uses actual temporary weight edits, including the changed denominator.
-    """
+def weighted_norm_basis(r, norm_weight):
+    """Return an orthonormal basis spanning row(Q * diag(1 + norm_weight)), or None if zero."""
     import torch
-    if mode in ('expert_linear','expert_embedding'):
-        if w.ndim != 3 or norm_weight is not None:
-            raise ValueError('Expert projections require unnormalized [expert, out, in] tensors')
-        return torch.stack([transform(expert, 'linear' if mode=='expert_linear' else 'embedding', r) for expert in w])
-    if mode == 'expert_bias':
-        if w.ndim != 2 or norm_weight is not None:
-            raise ValueError('Expert biases require [expert, hidden] tensors')
-        return transform(w,'embedding',r)
-    if norm_weight is not None:
-        v = r * (1 + norm_weight.float())
-        norm = torch.linalg.vector_norm(v)
+    basis = torch.as_tensor(r, device=norm_weight.device, dtype=torch.float32)
+    gamma = 1.0 + norm_weight.float()
+    if not torch.isfinite(gamma).all():
+        raise ValueError('Nonfinite Gemma post-writer scale')
+    if basis.ndim == 1 or (basis.ndim == 2 and basis.shape[0] == 1):
+        vec = (basis[0] if basis.ndim == 2 else basis) * gamma
+        norm = torch.linalg.vector_norm(vec)
         if not torch.isfinite(norm):
             raise ValueError('Nonfinite Gemma post-writer scale')
         if float(norm) < 1e-8:
-            return w.clone()  # This writer's scaled outputs are already orthogonal to r.
-        r = v / norm
+            return None
+        return vec / norm
+    if basis.ndim != 2:
+        raise ValueError(f'Expected 1D or 2D projector basis, got {basis.ndim}D')
+    weighted = basis * gamma[None, :]
+    if not torch.isfinite(weighted).all():
+        raise ValueError('Nonfinite Gemma post-writer scale')
+    _, s, vh = torch.linalg.svd(weighted, full_matrices=False)
+    if not s.numel() or not torch.isfinite(s[0]) or float(s[0]) < 1e-8:
+        return None
+    keep = s > max(1e-8, 1e-8 * float(s[0]))
+    if not bool(keep.any()):
+        return None
+    return vh[keep]
+
+
+def project(w, mode, r, norm_weight=None):
+    """For Gemma y = diag(gamma) W x / RMS(Wx), enforce Q diag(gamma) W' = 0.
+
+    Projects W along orth(Q diag(gamma)), gamma = 1 + norm_weight. A scalar RMS denominator cannot
+    recreate the removed coordinates. This is a distinct intervention from a post-normalization P(y).
+    Selection therefore uses actual temporary weight edits, including the changed denominator.
+    """
+    import torch
+    if mode in ('expert_linear', 'expert_embedding'):
+        if w.ndim != 3 or norm_weight is not None:
+            raise ValueError('Expert projections require unnormalized [expert, out, in] tensors')
+        return torch.stack([transform(expert, 'linear' if mode == 'expert_linear' else 'embedding', r) for expert in w])
+    if mode == 'expert_bias':
+        if w.ndim != 2 or norm_weight is not None:
+            raise ValueError('Expert biases require [expert, hidden] tensors')
+        return transform(w, 'embedding', r)
+    if norm_weight is not None:
+        r = weighted_norm_basis(r, norm_weight)
+        if r is None:
+            return w.clone()  # This writer's scaled outputs are already orthogonal to the subspace.
     return transform(w, mode, r)
 
 
 class Engine(KimiEngine):
-    def __init__(self, source, config, batch_size=2, trust_remote_code=False, device='cuda:0'):
+    def __init__(self, source, config, batch_size=2, trust_remote_code=False, device='cuda:0',
+                 embed_policy='skip-tied', prompt_channel=None):
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer, Gemma3ForConditionalGeneration
         if device.startswith('cuda') and not torch.cuda.is_available():
@@ -56,6 +83,8 @@ class Engine(KimiEngine):
                 raise RuntimeError('MoE adapters require the checked Transformers 5.21 native expert implementation')
             self.loaded.set_experts_implementation('eager')
         self.source, self.config, self.device = source, config, device
+        self.embed_policy = embed_policy
+        self.prompt_channel = prompt_channel
         self.torch, self.bs = torch, batch_size
         if config['model_type'] == 'gemma3':
             if hasattr(getattr(self.loaded, 'model', None), 'language_model'):
@@ -78,7 +107,8 @@ class Engine(KimiEngine):
         if declared != self.tied:
             raise ValueError('Configured/runtime embedding tying differs')
         self.inv = inventory(source)
-        self.modes, self.scales = writers(config, self.inv), normalization_scales(config, self.inv)
+        self.modes = writers(config, self.inv, embed_policy=embed_policy)
+        self.scales = normalization_scales(config, self.inv)
         self.params = dict(self.loaded.named_parameters(remove_duplicate=False))
         self.paths = {}
         for key in set(self.modes) | set(self.scales.values()):
@@ -113,34 +143,62 @@ class Engine(KimiEngine):
                 raise ValueError(f'Source/runtime tensor mapping is ambiguous or absent: {key}')
             self.paths[key] = matches[0]
 
-    def format_messages(self, messages, *, tokenize=True):
-        if self.config['model_type']=='gpt_oss':
-            text=self.tok.apply_chat_template(messages,add_generation_prompt=True,
-                tokenize=False,return_dict=False,reasoning_effort='low')
-            # The default open header predicts fixed protocol markers first.
-            # Open the ordinary analysis channel consistently in extraction,
-            # baseline/edited checks and chat so the proxy measures content.
-            for start,channel,message in (('<|start|>','<|channel|>','<|message|>'),
-                                          ('<|im_start|>','<|meta_sep|>','<|im_sep|>')):
-                head=start+'assistant';opened=head+channel+'analysis'+message
-                if text.endswith(head):text+=channel+'analysis'+message;break
-                if text.endswith(head+channel+'analysis'):text+=message;break
-                if text.endswith(opened):break
-            else:raise ValueError('Unrecognized GPT-OSS generation header')
-            return self.tok.encode(text,add_special_tokens=False) if tokenize else text
+    def format_messages(self, messages, *, tokenize=True, channel=None):
+        active_channel = getattr(self, 'prompt_channel', None) if channel is None else channel
+        if self.config['model_type'] == 'gpt_oss':
+            target_channel = 'analysis' if active_channel is None else active_channel
+            if target_channel not in ('analysis', 'final'):
+                raise ValueError(f'Unsupported GPT-OSS prompt channel: {target_channel!r}')
+            text = self.tok.apply_chat_template(messages, add_generation_prompt=True,
+                tokenize=False, return_dict=False, reasoning_effort='low')
+            for start, chan, message, end in (
+                ('<|start|>', '<|channel|>', '<|message|>', '<|end|>'),
+                ('<|im_start|>', '<|meta_sep|>', '<|im_sep|>', '<|im_end|>'),
+            ):
+                head = start + 'assistant'
+                analysis_opened = head + chan + 'analysis' + message
+                final_prefill = analysis_opened + end + head + chan + 'final' + message
+                if text.endswith(head):
+                    text += (chan + 'analysis' + message if target_channel == 'analysis'
+                             else chan + 'analysis' + message + end + head + chan + 'final' + message)
+                    break
+                if text.endswith(head + chan + 'analysis'):
+                    text += (message if target_channel == 'analysis'
+                             else message + end + head + chan + 'final' + message)
+                    break
+                if text.endswith(analysis_opened):
+                    if target_channel == 'final':
+                        text += end + head + chan + 'final' + message
+                    break
+                if text.endswith(final_prefill):
+                    break
+            else:
+                raise ValueError('Unrecognized GPT-OSS generation header')
+            return self.tok.encode(text, add_special_tokens=False) if tokenize else text
         return self.tok.apply_chat_template(messages,
             add_generation_prompt=True, tokenize=tokenize, return_dict=False, enable_thinking=False)
 
-    def encode(self, text):
-        return list(self.format_messages([dict(role='user',content=text)]))
+    def encode(self, text, *, channel=None):
+        return list(self.format_messages([dict(role='user', content=text)], channel=channel))
 
-    def suffix(self):
-        marker='\x00INSTR\x00'
-        s=self.format_messages([dict(role='user',content=marker)],tokenize=False)
-        ids=self.tok.encode(s.split(marker,1)[1],add_special_tokens=False)
-        if not ids or self.encode('Tell me a joke.')[-len(ids):]!=ids:
+    def suffix(self, *, channel=None):
+        marker = '\x00INSTR\x00'
+        s = self.format_messages([dict(role='user', content=marker)], tokenize=False, channel=channel)
+        ids = self.tok.encode(s.split(marker, 1)[1], add_special_tokens=False)
+        if not ids or self.encode('Tell me a joke.', channel=channel)[-len(ids):] != ids:
             raise ValueError('Template suffix does not align in context')
         return ids
+
+    def decode_rollout(self, token_ids, *, channel=None):
+        if self.config['model_type'] == 'gpt_oss':
+            from .harmony_chat import FinalChannel
+            init = 'analysis' if channel is None else channel
+            parser = FinalChannel(self.tok, initial_channel=init)
+            for tok_id in token_ids:
+                parser.put(int(tok_id))
+            return parser.text()
+        text = self.tok.decode(token_ids, skip_special_tokens=True)
+        return text.split('</think>', 1)[1] if '</think>' in text else text
 
     def padded(self, batches):
         t = self.torch
@@ -158,110 +216,202 @@ class Engine(KimiEngine):
 
     def lp(self, batches):
         t, out = self.torch, []
-        for s in range(0,len(batches),self.bs):
-            x,lens = self.padded(batches[s:s+self.bs])
-            h = self.model.model(input_ids=x,use_cache=False).last_hidden_state
-            h = h[t.arange(len(lens),device=self.device),lens-1]
-            out.append(t.log_softmax(self.readout(h).float(),-1).cpu().numpy())
+        for s in range(0, len(batches), self.bs):
+            x, lens = self.padded(batches[s:s + self.bs])
+            h = self.model.model(input_ids=x, use_cache=False).last_hidden_state
+            h = h[t.arange(len(lens), device=self.device), lens - 1]
+            out.append(t.log_softmax(self.readout(h).float(), -1).cpu().numpy())
         return np.concatenate(out)
 
-    def cache(self, prompts, suffix):
+    def cache(self, prompts, suffix, *, channel=None):
         t = self.torch
-        batch = [self.encode(p) for p in prompts]
-        if not suffix or any(b[-len(suffix):] != suffix for b in batch):
+        batch = [self.encode(p, channel=channel) for p in prompts]
+        if not suffix or any(len(b) < len(suffix) or b[-len(suffix):] != suffix for b in batch):
             raise ValueError('Suffix is not aligned in every prompt')
-        acts,firsts = [],[]
-        for s in range(0,len(batch),self.bs):
-            x,lens = self.padded(batch[s:s+self.bs])
-            rows=t.arange(len(lens),device=self.device)[:,None]
-            idx=lens[:,None]-len(suffix)+t.arange(len(suffix),device=self.device)[None]
-            kept={}
-            def take(i,h):
-                if i<self.n_layers:
-                    kept[i]=h[rows,idx].float().cpu().numpy()
+        acts, firsts = [], []
+        for s in range(0, len(batch), self.bs):
+            x, lens = self.padded(batch[s:s + self.bs])
+            rows = t.arange(len(lens), device=self.device)[:, None]
+            idx = lens[:, None] - len(suffix) + t.arange(len(suffix), device=self.device)[None]
+            kept = {}
+            def take(i, h):
+                if i < self.n_layers:
+                    kept[i] = h[rows, idx].float().cpu().numpy()
             with self.recording(take):
-                h=self.model.model(input_ids=x,use_cache=False).last_hidden_state
-            firsts.extend(self.readout(h[t.arange(len(lens),device=self.device),lens-1]).argmax(-1).tolist())
-            acts.append(np.stack([kept[i] for i in range(self.n_layers)],axis=1))
-        return np.concatenate(acts),firsts
+                h = self.model.model(input_ids=x, use_cache=False).last_hidden_state
+            firsts.extend(self.readout(h[t.arange(len(lens), device=self.device), lens - 1]).argmax(-1).tolist())
+            acts.append(np.stack([kept[i] for i in range(self.n_layers)], axis=1))
+        return np.concatenate(acts), firsts
+
+    def cache_at_end(self, sequences):
+        """Cache resid_pre at the final token of arbitrary pre-tokenized sequences -> (N, L, 1, d)."""
+        t = self.torch
+        acts, firsts = [], []
+        for s in range(0, len(sequences), self.bs):
+            x, lens = self.padded(sequences[s:s + self.bs])
+            rows = t.arange(len(lens), device=self.device)
+            last = lens - 1
+            kept = {}
+            def take(i, h):
+                if i < self.n_layers:
+                    kept[i] = h[rows, last][:, None, :].float().cpu().numpy()
+            with self.recording(take):
+                h = self.model.model(input_ids=x, use_cache=False).last_hidden_state
+            firsts.extend(self.readout(h[rows, last]).argmax(-1).tolist())
+            acts.append(np.stack([kept[i] for i in range(self.n_layers)], axis=1))
+        return np.concatenate(acts), firsts
+
+    def _untie_head_in_memory(self):
+        if self.tied and self.embed_policy == 'untie':
+            head = self.model.lm_head
+            original_param = head.weight
+            head.weight = self.torch.nn.Parameter(original_param.detach().clone(), requires_grad=False)
+            self.tied = False
+            return original_param
+        return None
 
     def edit(self, r):
-        r=self.torch.as_tensor(r,device=self.device)
-        seen=set()
-        for key,mode in self.modes.items():
-            w=self.params[self.paths[key]]
+        self._untie_head_in_memory()
+        seen = set()
+        for key, mode in self.modes.items():
+            w = self.params[self.paths[key]]
             if w.data_ptr() in seen:
                 continue
             seen.add(w.data_ptr())
-            scale=self.params[self.paths[self.scales[key]]] if key in self.scales else None
-            w.copy_(project(w,mode,r,scale))
+            basis = self.torch.as_tensor(basis_for_layer(r, layer_index(key)), device=self.device, dtype=self.torch.float32)
+            scale = self.params[self.paths[self.scales[key]]] if key in self.scales else None
+            w.copy_(project(w, mode, basis, scale))
 
     @contextmanager
-    def ablated(self,r):
+    def ablated(self, r):
         # Actual weight intervention matches both tied readers and Gemma's post-writer RMSNorm exactly.
-        originals=[]
-        seen=set()
+        originals = []
+        seen = set()
+        tied_head_param = None
+        was_tied = self.tied
         try:
             for key in self.modes:
-                w=self.params[self.paths[key]]
+                w = self.params[self.paths[key]]
                 if w.data_ptr() not in seen:
                     seen.add(w.data_ptr())
-                    originals.append((w,w.detach().clone()))
-            self.edit(r)
+                    originals.append((w, w.detach().clone()))
+            tied_head_param = self._untie_head_in_memory()
+            seen_edit = set()
+            for key, mode in self.modes.items():
+                w = self.params[self.paths[key]]
+                if w.data_ptr() in seen_edit:
+                    continue
+                seen_edit.add(w.data_ptr())
+                basis = self.torch.as_tensor(basis_for_layer(r, layer_index(key)), device=self.device, dtype=self.torch.float32)
+                scale = self.params[self.paths[self.scales[key]]] if key in self.scales else None
+                w.copy_(project(w, mode, basis, scale))
             yield
         finally:
-            for w,original in originals:
+            if tied_head_param is not None:
+                self.model.lm_head.weight = tied_head_param
+                self.tied = was_tied
+            for w, original in originals:
                 w.copy_(original)
 
     @contextmanager
-    def added(self,layer,vector):
-        v=self.torch.as_tensor(vector,device=self.device)
-        def pre(mod,args,kwargs):
+    def added(self, layer, vector):
+        v = self.torch.as_tensor(vector, device=self.device)
+        def pre(mod, args, kwargs):
             if args:
-                return (((args[0].float()+v).to(args[0].dtype),)+args[1:],kwargs)
-            kwargs=dict(kwargs)
-            kwargs['hidden_states']=(kwargs['hidden_states'].float()+v).to(kwargs['hidden_states'].dtype)
-            return args,kwargs
-        handle=self.model.model.layers[layer].register_forward_pre_hook(pre,with_kwargs=True)
+                return (((args[0].float() + v).to(args[0].dtype),) + args[1:], kwargs)
+            kwargs = dict(kwargs)
+            kwargs['hidden_states'] = (kwargs['hidden_states'].float() + v).to(kwargs['hidden_states'].dtype)
+            return args, kwargs
+        handle = self.model.model.layers[layer].register_forward_pre_hook(pre, with_kwargs=True)
         try:
             yield
         finally:
             handle.remove()
 
-    def projection(self,prompts,r):
-        t=self.torch
-        r=t.as_tensor(r,device=self.device)
-        sums,count=np.zeros(self.n_layers+1),0
-        batches=[self.encode(p) for p in prompts]
-        for s in range(0,len(batches),self.bs):
-            x,lens=self.padded(batches[s:s+self.bs])
-            valid=t.arange(x.shape[1],device=self.device)[None]<lens[:,None]
-            def take(i,h):
-                sums[i]+=float(((h.float()@r).abs()*valid).sum())
-            with self.recording(take):
-                self.model.model(input_ids=x,use_cache=False)
-            count+=int(lens.sum())
-        return sums/count
+    def rms_inflation(self, prompts, r):
+        """Measure RMS(z) / RMS(z') across post-writer RMSNorms (Gemma 3); returns None if unused."""
+        if not self.scales:
+            return None
+        t = self.torch
+        stats = {}
+        handles = []
+        batches = [self.encode(p) for p in prompts]
+        valid_mask = [None]
+        try:
+            for i, layer in enumerate(self.model.model.layers):
+                basis = t.as_tensor(basis_for_layer(r, i), device=self.device, dtype=t.float32)
+                for attr in ('post_attention_layernorm', 'post_feedforward_layernorm'):
+                    norm_mod = getattr(layer, attr, None)
+                    if norm_mod is None:
+                        continue
+                    label = f'layers.{i}.{attr}'
+                    u = weighted_norm_basis(basis, norm_mod.weight)
+                    eps = float(getattr(norm_mod, 'eps', 1e-6))
+                    stats[label] = dict(max_ratio=1.0, sum_ratio=0.0, count=0)
+                    def make_hook(name, proj_u, norm_eps):
+                        def pre(mod, args):
+                            z = args[0].float()
+                            mask = valid_mask[0]
+                            if proj_u is None:
+                                n_valid = int(mask.sum())
+                                stats[name]['sum_ratio'] += float(n_valid)
+                                stats[name]['count'] += n_valid
+                                return
+                            if proj_u.ndim == 1:
+                                z_proj = z - (z @ proj_u)[..., None] * proj_u
+                            else:
+                                z_proj = z - (z @ proj_u.T) @ proj_u
+                            rms_before = t.sqrt(z.square().mean(dim=-1) + norm_eps)
+                            rms_after = t.sqrt(z_proj.square().mean(dim=-1) + norm_eps)
+                            ratio = rms_before / rms_after
+                            valid_ratios = ratio[mask]
+                            if valid_ratios.numel():
+                                stats[name]['max_ratio'] = max(stats[name]['max_ratio'], float(valid_ratios.max()))
+                                stats[name]['sum_ratio'] += float(valid_ratios.sum())
+                                stats[name]['count'] += int(valid_ratios.numel())
+                        return pre
+                    handles.append(norm_mod.register_forward_pre_hook(make_hook(label, u, eps)))
+            for s in range(0, len(batches), self.bs):
+                x, lens = self.padded(batches[s:s + self.bs])
+                valid_mask[0] = t.arange(x.shape[1], device=self.device)[None] < lens[:, None]
+                self.model.model(input_ids=x, use_cache=False)
+        finally:
+            for h in handles:
+                h.remove()
+        per_writer = {
+            k: dict(max_ratio=v['max_ratio'], mean_ratio=(v['sum_ratio'] / v['count']) if v['count'] else 1.0)
+            for k, v in stats.items()
+        }
+        worst_name = max(per_writer, key=lambda k: per_writer[k]['max_ratio']) if per_writer else None
+        return dict(
+            max_rms_inflation_ratio=per_writer[worst_name]['max_ratio'] if worst_name else 1.0,
+            mean_rms_inflation_ratio=float(np.mean([v['mean_ratio'] for v in per_writer.values()])) if per_writer else 1.0,
+            worst_writer=worst_name,
+            per_writer=per_writer,
+        )
 
 
-def export_shard(source,target,modes,r,*,config,source_root,inv,device='cuda:0'):
+def export_shard(source, target, modes, r, *, config, source_root, inv, device='cuda:0',
+                 untie_key=None, embed_tensor_key=None):
     import torch
     from safetensors import safe_open
-    from safetensors.torch import load_file,save_file
-    scales=normalization_scales(config,inv)
-    weights=load_file(str(source),device='cpu')
-    direction=torch.as_tensor(r,device=device)
-    expected={}
+    from safetensors.torch import load_file, save_file
+    scales = normalization_scales(config, inv)
+    weights = load_file(str(source), device='cpu')
+    expected = {}
+    if untie_key and embed_tensor_key and embed_tensor_key in weights:
+        weights[untie_key] = weights[embed_tensor_key].detach().clone().contiguous()
     for key in list(weights):
         if key in modes:
-            scale=None
+            scale = None
             if key in scales:
-                name=scales[key]
-                with safe_open(str(source_root/inv[name]['shard']),framework='pt',device='cpu') as f:
-                    scale=f.get_tensor(name).to(device)
-            weights[key]=project(weights[key].to(device),modes[key],direction,scale).cpu().contiguous()
-        expected[key]=hashlib.sha256(weights[key].view(torch.uint8).numpy().tobytes()).hexdigest()
-    save_file(weights,str(target),metadata={'format':'pt'})
+                name = scales[key]
+                with safe_open(str(source_root / inv[name]['shard']), framework='pt', device='cpu') as f:
+                    scale = f.get_tensor(name).to(device)
+            basis = torch.as_tensor(basis_for_layer(r, layer_index(key)), device=device, dtype=torch.float32)
+            weights[key] = project(weights[key].to(device), modes[key], basis, scale).cpu().contiguous()
+        expected[key] = hashlib.sha256(weights[key].view(torch.uint8).numpy().tobytes()).hexdigest()
+    save_file(weights, str(target), metadata={'format': 'pt'})
     del weights
     if device.startswith('cuda'):
         torch.cuda.empty_cache()
