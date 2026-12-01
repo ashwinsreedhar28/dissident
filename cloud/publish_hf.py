@@ -372,7 +372,7 @@ def main():
     p.add_argument('--repo-id',required=True)
     p.add_argument('--base-model',required=True)
     p.add_argument('--license-id',choices=['mit','apache-2.0','gemma','llama3.1'],required=True)
-    p.add_argument('--result',type=Path,required=True)
+    p.add_argument('--result','--out',dest='result',type=Path,required=True)
     p.add_argument('--public',action='store_true',help='Explicitly authorize public model visibility')
     p.add_argument('--eval-summary',type=Path,help='Optional aggregate evaluation JSON to render in the model card')
     p.add_argument('--eval-variant',help='Optional variant key inside jbb_matched_evaluation.variants (default: edited/v2/rank1)')
