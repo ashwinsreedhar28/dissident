@@ -47,8 +47,11 @@ jobs:
             tests.test_local_pilot \
             tests.test_research_checks
 
-      - name: Smoke-test CLI and TUI scoreboard
+      - name: Smoke-test CLI, TUI scoreboard, and wheel packaging
         run: |
           dissident --help > /dev/null
           python demo/tui_demo.py --score-only > /dev/null
           python demo/tui_demo.py --mock > /dev/null
+          pip install --quiet build twine
+          python -m build --outdir /tmp/dissident-dist
+          twine check /tmp/dissident-dist/*

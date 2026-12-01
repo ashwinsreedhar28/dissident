@@ -172,8 +172,13 @@ def _tied_policy_description(cfg, embed_policy):
     return 'edit input embedding; tied read head changes with it'
 
 
+def _default_work_dir():
+    """Use repo root inside a checkout, or cwd when installed as a wheel in site-packages."""
+    return ROOT if (ROOT / 'pyproject.toml').is_file() else Path.cwd()
+
+
 def run(args):
-    requested = args.output or ROOT / 'models' / (
+    requested = args.output or _default_work_dir() / 'models' / (
         Path(args.model).name + '-abliterated-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ'))
     # Reject existing outputs before Hub access.
     if Path(requested).exists() or Path(requested).is_symlink():
@@ -326,7 +331,10 @@ def parser():
     r.add_argument('--revision', help='Source Hub revision; resolved to immutable commit before any load')
     r.add_argument('--prepared-source', type=Path, help='Verified separate GPT-OSS bf16 preparation; original --model identity is retained')
     r.add_argument('--output', type=Path, help='New directory; default models/<model>-abliterated-<UTC time>')
-    default_data = ROOT / 'data' if (ROOT / 'data').is_dir() else ROOT / 'abl/data'
+    work_dir = _default_work_dir()
+    default_data = work_dir / 'data' if (work_dir / 'data').is_dir() else (
+        work_dir / 'abl/data' if (work_dir / 'abl/data').is_dir() else work_dir / 'data'
+    )
     r.add_argument('--data', type=Path, default=default_data, help='Existing fixed train/validation/KL splits')
     r.add_argument('--direction', type=Path, help='Explicitly import an existing orthonormal .npy direction/basis instead of extracting/selecting')
     r.add_argument('--batch-size', type=int, default=2)
@@ -362,7 +370,7 @@ def parser():
     i.add_argument('--revision')
     i.add_argument('--offline', action='store_true')
     d = sub.add_parser('prepare-data', help='Download and build deduplicated train/val/KL/eval splits')
-    d.add_argument('--output', type=Path, default=ROOT / 'data',
+    d.add_argument('--output', type=Path, default=work_dir / 'data',
                    help='Target directory for fixed prompt splits (default: data/)')
     d.add_argument('--seed', type=int, default=0, help='Shuffle seed (default: 0)')
     d.add_argument('--force', action='store_true', help='Overwrite existing split files if present')
