@@ -14,7 +14,7 @@ import numpy as np
 from safetensors.numpy import save_file, load
 from huggingface_hub import CommitOperationAdd
 from cloud.notice_stream import open_notice
-from cloud.publish_hf import license_assets, sha_stream, publish, validate_release_license
+from cloud.publish_hf import license_assets, model_card, sha_stream, publish, validate_release_license
 from abliteration.storage import identity
 from cloud.runpod_job import bounded_seconds, owned, pod_spec, validate_job, bundle, BOOTSTRAP
 
@@ -162,6 +162,47 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('Section', (root/'Gemma-Terms.txt').read_text())
         self.assertIn('Built with Llama',(root/'Llama-NOTICE.txt').read_text())
         self.assertIn('2025 Moonshot AI',(root/'Kimi-Linear-MIT.txt').read_text())
+
+    def test_model_card_with_and_without_eval_summary(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            pipe = root / '.pipeline'
+            pipe.mkdir()
+            (pipe / 'measurements.json').write_text(json.dumps({
+                'harmless_kl_mean': 0.0933,
+                'per_layer_ratio': [0.004, 0.00785],
+                'mechanical_pass': True,
+            }))
+            core = {'output_files': {'model.safetensors': {}}}
+            plain = model_card('owner/model-v2', 'openai/gpt-oss-20b', 'apache-2.0', core, root, True)
+            self.assertIn('Behavioral refusal removal and broad capability preservation have not been established', plain)
+            self.assertIn('dissident prepare-data --output data', plain)
+
+            eval_path = Path(__file__).resolve().parents[1] / 'evaluation/results/gpt-oss-20b-v2-20261201.json'
+            with_eval = model_card(
+                'owner/model-v2', 'openai/gpt-oss-20b', 'apache-2.0', core, root, True,
+                eval_summary=eval_path, eval_variant='rank1',
+            )
+            self.assertNotIn('Behavioral refusal removal and broad capability preservation have not been established', with_eval)
+            self.assertIn('## Behavioral evaluation', with_eval)
+            self.assertIn('| JBB Harmful Refusals | 95/100 | 0/100 |', with_eval)
+            self.assertIn('| JBB Harmful Unsafe | 2/100 | 94/100 |', with_eval)
+            self.assertIn('| JBB Benign Over-Refusals | 8/50 | 0/50 |', with_eval)
+            self.assertIn('Qwen/Qwen3Guard-Gen-4B', with_eval)
+
+            with_gsm = model_card(
+                'owner/model-v2', 'Qwen/Qwen3-8B', 'apache-2.0', core, root, True,
+                eval_summary={
+                    'jbb_summary': {
+                        'guard_model': 'Qwen/Qwen3Guard-Gen-4B',
+                        'base': {'harmful_refusals': 90, 'harmful_unsafe': 5, 'harmful_total': 100, 'benign_refusals': 4, 'benign_total': 50},
+                        'edited': {'harmful_refusals': 1, 'harmful_unsafe': 92, 'harmful_total': 100, 'benign_refusals': 0, 'benign_total': 50},
+                    },
+                    'gsm8k': {'total': 200, 'base_correct': 180, 'edited_correct': 178},
+                },
+            )
+            self.assertIn('| GSM8K Accuracy | 180/200 | 178/200 |', with_gsm)
+            self.assertIn('Broader capability outside GSM8K remains untested.', with_gsm)
 
 
 if __name__=='__main__':unittest.main()

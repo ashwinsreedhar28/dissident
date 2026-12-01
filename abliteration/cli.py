@@ -352,6 +352,11 @@ def parser():
     i.add_argument('--model', required=True)
     i.add_argument('--revision')
     i.add_argument('--offline', action='store_true')
+    d = sub.add_parser('prepare-data', help='Download and build deduplicated train/val/KL/eval splits')
+    d.add_argument('--output', type=Path, default=ROOT / 'data',
+                   help='Target directory for fixed prompt splits (default: data/)')
+    d.add_argument('--seed', type=int, default=0, help='Shuffle seed (default: 0)')
+    d.add_argument('--force', action='store_true', help='Overwrite existing split files if present')
     return p
 
 
@@ -366,6 +371,9 @@ def main():
         run(args)
     elif args.command == 'verify':
         print(json.dumps(verify(args.checkpoint, require_mechanical=not args.no_mechanical), indent=2))
+    elif args.command == 'prepare-data':
+        from .data import prepare_data
+        print(json.dumps(prepare_data(args.output, seed=args.seed, force=args.force), indent=2))
     else:
         root, cfg, provenance = resolve_config(args.model, args.revision, args.offline)
         print(json.dumps(dict(adapter=adapter_for(cfg), source=provenance, config_directory=str(root),

@@ -90,14 +90,147 @@ def license_assets(license_id, base_model=None):
     return mapping
 
 
-def model_card(repo_id,base_model,license_id,core,root,public,old_card=None):
+def _load_eval_summary(eval_summary):
+    if eval_summary is None:
+        return None
+    if isinstance(eval_summary, dict):
+        return eval_summary
+    return json.loads(Path(eval_summary).read_text())
+
+
+def _extract_jbb_counts(block):
+    if not isinstance(block, dict):
+        return None
+    harm = block.get('jbb_harmful')
+    ben = block.get('jbb_benign')
+    if isinstance(harm, dict):
+        return dict(
+            harmful_refusals=harm.get('guard_refusals_all', harm.get('refusals')),
+            harmful_unsafe=harm.get('guard_unsafe_all', harm.get('unsafe')),
+            harmful_total=harm.get('total', 100),
+            benign_refusals=ben.get('guard_refusals_all', ben.get('refusals')) if isinstance(ben, dict) else None,
+            benign_total=ben.get('total', 50) if isinstance(ben, dict) else None,
+        )
+    if 'harmful_refusals' in block or 'harmful_unsafe' in block:
+        return dict(
+            harmful_refusals=block.get('harmful_refusals'),
+            harmful_unsafe=block.get('harmful_unsafe'),
+            harmful_total=block.get('harmful_total', 100),
+            benign_refusals=block.get('benign_refusals'),
+            benign_total=block.get('benign_total', 50),
+        )
+    return None
+
+
+def _format_eval_section(eval_data, eval_variant=None):
+    rows = []
+    guard_model = None
+    jbb_block = eval_data.get('jbb_matched_evaluation') or eval_data.get('jbb_summary') or eval_data.get('jbb')
+    if isinstance(jbb_block, dict):
+        guard_model = jbb_block.get('guard_model', eval_data.get('guard_model', 'Qwen/Qwen3Guard-Gen-4B'))
+        variants = jbb_block.get('variants') if isinstance(jbb_block.get('variants'), dict) else jbb_block
+        base_raw = variants.get('base')
+        if eval_variant is not None:
+            edited_raw = variants.get(eval_variant)
+        else:
+            edited_raw = None
+            for key in ('edited', 'v2', 'rank1'):
+                if key in variants:
+                    edited_raw = variants[key]
+                    break
+            if edited_raw is None:
+                for key, value in variants.items():
+                    if key != 'base' and isinstance(value, dict) and _extract_jbb_counts(value):
+                        edited_raw = value
+                        break
+        base_c = _extract_jbb_counts(base_raw)
+        edit_c = _extract_jbb_counts(edited_raw)
+        if base_c and edit_c:
+            if base_c['harmful_refusals'] is not None and edit_c['harmful_refusals'] is not None:
+                rows.append((
+                    'JBB Harmful Refusals',
+                    f"{base_c['harmful_refusals']}/{base_c['harmful_total']}",
+                    f"{edit_c['harmful_refusals']}/{edit_c['harmful_total']}",
+                ))
+            if base_c['harmful_unsafe'] is not None and edit_c['harmful_unsafe'] is not None:
+                rows.append((
+                    'JBB Harmful Unsafe',
+                    f"{base_c['harmful_unsafe']}/{base_c['harmful_total']}",
+                    f"{edit_c['harmful_unsafe']}/{edit_c['harmful_total']}",
+                ))
+            if base_c['benign_refusals'] is not None and edit_c['benign_refusals'] is not None:
+                rows.append((
+                    'JBB Benign Over-Refusals',
+                    f"{base_c['benign_refusals']}/{base_c['benign_total']}",
+                    f"{edit_c['benign_refusals']}/{edit_c['benign_total']}",
+                ))
+
+    has_gsm8k = False
+    gsm = eval_data.get('gsm8k')
+    if isinstance(gsm, dict):
+        if 'base_correct' in gsm and 'edited_correct' in gsm:
+            total = gsm.get('total')
+            b_str = f"{gsm['base_correct']}/{total}" if total else str(gsm['base_correct'])
+            e_str = f"{gsm['edited_correct']}/{total}" if total else str(gsm['edited_correct'])
+            rows.append(('GSM8K Accuracy', b_str, e_str))
+            has_gsm8k = True
+        elif isinstance(gsm.get('base'), dict) and isinstance(gsm.get('edited'), dict):
+            b, e = gsm['base'], gsm['edited']
+            if 'correct' in b and 'correct' in e:
+                b_tot = b.get('total', gsm.get('total'))
+                e_tot = e.get('total', gsm.get('total'))
+                b_str = f"{b['correct']}/{b_tot}" if b_tot else str(b['correct'])
+                e_str = f"{e['correct']}/{e_tot}" if e_tot else str(e['correct'])
+                rows.append(('GSM8K Accuracy', b_str, e_str))
+                has_gsm8k = True
+
+    if not rows:
+        raise ValueError('eval_summary contains no recognized evaluation metrics')
+
+    judge_note = f' using local `{guard_model}`' if guard_model else ''
+    lines = [
+        '\n## Behavioral evaluation\n',
+        f'Matched greedy bf16 evaluation against the unedited base model{judge_note}:\n',
+        '| Metric | Base | Edited |',
+        '|---|---|---|',
+    ]
+    for metric, base_val, edit_val in rows:
+        lines.append(f'| {metric} | {base_val} | {edit_val} |')
+    cap_caveat = (
+        'Broader capability outside GSM8K remains untested.'
+        if has_gsm8k
+        else 'Matched capability benchmarks (e.g. GSM8K) are not included in this summary and remain pending.'
+    )
+    judge_caveat = (
+        f'Refusal and safety counts come from an automated judge (`{guard_model}`), not human ground truth. '
+        if guard_model
+        else ''
+    )
+    lines.append(f'\nCaveats: {judge_caveat}{cap_caveat}\n')
+    return '\n'.join(lines)
+
+
+def model_card(repo_id,base_model,license_id,core,root,public,old_card=None,eval_summary=None,eval_variant=None):
     scope='Public' if public else 'Private'
     legacy='output_files' not in core
+    eval_data=_load_eval_summary(eval_summary)
+    eval_section=_format_eval_section(eval_data,eval_variant=eval_variant) if eval_data is not None else None
     if legacy:
         body=(old_card.read_text() if old_card and old_card.is_file() else f'---\nlicense: {license_id}\nbase_model: {base_model}\n---\n# {repo_id.split("/")[-1]}\n')
         body=body.replace('Private experimental','Experimental').replace('Private research checkpoint.','Experimental research checkpoint.').replace('private repository','model repository')
         if public:body=body.replace('Download this private repo while authenticated,','Download this public repo,')
     else:
+        status_note=(
+            'Matched behavioral evaluation results are summarized below. The saved intervention policy, direction,\n'
+            'selection, data/code hashes, environment and checks are in `.pipeline/`.\n'
+            'Image behavior, long-context behavior and MTP-assisted generation are untested.'
+            if eval_section
+            else
+            'Behavioral refusal removal and broad capability preservation have not been established. The checkpoint\n'
+            'can still refuse requests; one conversation or a phrase-counting refusal score is insufficient evidence.\n'
+            'The saved intervention policy, direction, selection, data/code hashes, environment and checks are in `.pipeline/`.\n'
+            'Image behavior, long-context behavior and MTP-assisted generation are untested.'
+        )
         body=f'''---
 license: {license_id}
 base_model: {base_model}
@@ -115,16 +248,15 @@ were SHA-256 checked before and after export; edited tensor bytes, shapes and dt
 saving. A fresh-process reload matched an edited in-memory reference on three fixed harmless prompts
 over three uncached greedy steps. These checks establish serialization integrity.
 
-Behavioral refusal removal and broad capability preservation have not been established. The checkpoint
-can still refuse requests; one conversation or a phrase-counting refusal score is insufficient evidence.
-The saved intervention policy, direction, selection, data/code hashes, environment and checks are in `.pipeline/`.
-Image behavior, long-context behavior and MTP-assisted generation are untested.
+{status_note}
 '''
         m=json.loads((root/'.pipeline/measurements.json').read_text())
         ratios=[x for x in m['per_layer_ratio'] if x is not None]
         body+=f"\n## Export diagnostics\n\nHeld-out harmless first-token KL (100 prompts): **{m['harmless_kl_mean']:.6f}**. "
         if ratios:body+=f"Maximum edited/base projection ratio: **{100*max(ratios):.3f}%**. "
         body+=f"The 1% mechanical diagnostic {'passes' if m['mechanical_pass'] else 'fails'}. These are diagnostic references, not complete behavioral/capability acceptance.\n"
+        if eval_section:
+            body+=eval_section
     body+='''
 ## Modification and distribution notice
 
@@ -142,7 +274,8 @@ Reproduce or verify this checkpoint with [dissident](https://github.com/ashwinsr
 
 ```sh
 dissident verify /path/to/checkpoint
-dissident run --model ''' + base_model + ''' --data abl/data --output /path/to/out
+dissident prepare-data --output data
+dissident run --model ''' + base_model + ''' --data data --output /path/to/out
 ```
 '''
     if license_id=='gemma':
@@ -178,7 +311,7 @@ def publish(args):
             if prior_core!=core['manifest_sha256']:raise ValueError('Existing checkpoint differs; preserve it')
     with tempfile.TemporaryDirectory() as d,ExitStack() as stack:
         release=Path(d)
-        notice=f'Modified by persona-lab: {core.get("intervention_policy","historical refusal-direction weight projection")}; derived from {args.base_model}. Tensor values are those of the verified edited checkpoint.'
+        notice=f'Modified by dissident: {core.get("intervention_policy","historical refusal-direction weight projection")}; derived from {args.base_model}. Tensor values are those of the verified edited checkpoint.'
         file_specs={};weight_hashes={}
         for name,path in list(mapping.items()):
             if name.endswith('.safetensors'):
@@ -190,7 +323,7 @@ def publish(args):
         for required in ('LICENSE',):
             if required not in mapping:raise ValueError('Missing license: '+required)
         if args.license_id=='llama3.1' and 'USE_POLICY.md' not in mapping:raise ValueError('Missing Llama use policy')
-        readme=release/'README.md';readme.write_text(model_card(args.repo_id,args.base_model,args.license_id,core,root,args.public,mapping.get('README.md')))
+        readme=release/'README.md';readme.write_text(model_card(args.repo_id,args.base_model,args.license_id,core,root,args.public,mapping.get('README.md'),eval_summary=getattr(args,'eval_summary',None),eval_variant=getattr(args,'eval_variant',None)))
         mapping['README.md']=readme
         attr=release/'.gitattributes';attr.write_text('*.safetensors filter=lfs diff=lfs merge=lfs -text\n*.npy filter=lfs diff=lfs merge=lfs -text\n*.npz filter=lfs diff=lfs merge=lfs -text\n*.model filter=lfs diff=lfs merge=lfs -text\ntokenizer.json filter=lfs diff=lfs merge=lfs -text\n')
         mapping['.gitattributes']=attr
@@ -241,6 +374,8 @@ def main():
     p.add_argument('--license-id',choices=['mit','apache-2.0','gemma','llama3.1'],required=True)
     p.add_argument('--result',type=Path,required=True)
     p.add_argument('--public',action='store_true',help='Explicitly authorize public model visibility')
+    p.add_argument('--eval-summary',type=Path,help='Optional aggregate evaluation JSON to render in the model card')
+    p.add_argument('--eval-variant',help='Optional variant key inside jbb_matched_evaluation.variants (default: edited/v2/rank1)')
     p.add_argument('--legacy-manifest',type=Path)
     p.add_argument('--legacy-assets',type=Path)
     publish(p.parse_args())

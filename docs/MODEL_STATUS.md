@@ -2,7 +2,7 @@
 
 Updated 2026-12-01. An implemented adapter, a saved checkpoint, and a validated behavioral result are
 separate milestones. Saved locations are listed in [MODEL_STORAGE.md](MODEL_STORAGE.md). New weight files and raw evaluation outputs are excluded from Git. The historical
-`legacy/refusal.eval.json` predates that output policy and remains an explicitly documented legacy artifact.
+`archive/legacy/refusal.eval.json` predates that output policy and remains an explicitly documented legacy artifact.
 
 | Model | Implementation / storage | Verification and limits |
 |---|---|---|
@@ -18,7 +18,7 @@ separate milestones. Saved locations are listed in [MODEL_STORAGE.md](MODEL_STOR
 The generic `--model` argument dispatches only to explicit, checked architectures. It does not support
 arbitrary models automatically. Kimi K3/K3.1 need separate architecture, licensing, hardware and validation work.
 
-GPT-OSS-20B v2 has completed full-size export, verification, matched `Qwen3Guard-Gen-4B` JBB harmful/benign evaluation, manual terminal verification, and public HF publication. Next up: v2 upgrade pass across Gemma 3 4B IT, Qwen3-8B, Llama 3.1 8B Instruct, and Qwen3.5-4B, followed by `zai-org/GLM-4.7-Flash` and new adapters (`allenai/Olmo-3-7B-Instruct`, `mistralai/Ministral-3-8B-Instruct-2512-BF16`, `deepseek-ai/DeepSeek-V2-Lite-Chat`).
+GPT-OSS-20B v2 has completed full-size export, verification, matched `Qwen3Guard-Gen-4B` JBB harmful/benign evaluation, manual terminal verification, and public HF publication (matched GSM8K/IF capability checks and blind human adjudication are queued next). See [ROADMAP.md](ROADMAP.md) for the active v2 upgrade order across dense and MoE families.
 
 The [fresh Qwen pilot](archive/COMPARISON_RESULTS.md) measures attempt 1 separately from the historical
 JBB scores. Its 256-token response-prefix limit and narrow utility tasks constrain interpretation.
@@ -67,19 +67,16 @@ required before making a stronger behavioral claim, and non-refusal alone does n
 
 ## Distribution and licenses
 
-Six models have public experimental HF releases, linked above. The four earlier private
-releases remain unchanged as archives; Qwen attempt 2 stays local. Public bundles include model cards,
-upstream license assets and modification notices inside safetensors headers. Header packaging changes
-file hashes, while tensor payloads, shapes, dtypes and offsets match the verified edited checkpoints.
-Release manifests link the local and public hashes; every uploaded file is verified.
+Seven public HF checkpoints are linked above (one verified v2 release and six earlier v1 experimental
+releases, with GPT-OSS-20B v1 deprecated in favor of v2). The four earlier private releases remain
+unchanged as archives; Qwen attempt 2 stays local. Public bundles include model cards, upstream license
+assets and modification notices inside safetensors headers. Header packaging changes file hashes, while
+tensor payloads, shapes, dtypes and offsets match the verified edited checkpoints. Release manifests link
+the local and public hashes; every uploaded file is verified.
 
 Gemma and Llama usage and redistribution remain subject to their upstream terms. Downloading their
 original checkpoints requires the publisher's access agreement. The included notices and policies are
 part of these derivative releases. Repository code is MIT; that does not relicense third-party models.
 Public HF storage is best effort, rather than guaranteed unlimited archival storage.
 
-The earlier 250 GB Runpod volume was deleted on 2026-10-30 after the first five public releases
-were reverified. A separate approved 300 GB volume now retains GPT-OSS source, prepared and edited
-copies and run evidence. It continues to cost approximately $21/month while retained. Project GPU
-compute is off. See [current storage](MODEL_STORAGE.md); the earlier storage deletion is not a claim
-that today's volume has been deleted.
+See [MODEL_STORAGE.md](MODEL_STORAGE.md) for pinned source revisions, release manifests, and cloud volume history.
