@@ -8,9 +8,14 @@
 
 ```sh
 pip install "dissident[cuda,demo]"
+dissident doctor                                        # JSON preflight: GPU/VRAM, packages, model fit
+dissident plan --model Qwen/Qwen3-8B                    # JSON sizing + exact recommended commands (no download)
 dissident prepare-data --output data
 dissident run --model Qwen/Qwen3-8B --data data --output models/Qwen3-8B-abliterated-v2-bf16
 dissident verify models/Qwen3-8B-abliterated-v2-bf16
+dissident eval --base <bf16-base-dir> --edited models/Qwen3-8B-abliterated-v2-bf16 --data data --output eval.json
+dissident tui --score-only                              # or --mock / --gpu-url http://127.0.0.1:8766
+dissident skill                                         # print portable coding-agent SKILL.md from any wheel install
 ```
 
 ## Core Documentation
@@ -31,7 +36,8 @@ dissident verify models/Qwen3-8B-abliterated-v2-bf16
 
 ## Key Source Modules
 
-- [abliteration/cli.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/cli.py): `dissident run`, `dissident verify`, `dissident plan`, and `dissident prepare-data` entry points.
+- [abliteration/cli.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/cli.py): Unified CLI (`doctor`, `plan`, `prepare-data`, `convert`, `run`, `verify`, `eval`, `chat`, `tui`, `adjudicate`, `publish`, `update-card`, `skill`).
+- [abliteration/evaluate.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/evaluate.py): Matched local Base vs. Edited JBB (`Qwen3Guard-Gen-4B`) + GSM8K evaluator (`dissident eval`, aggregate-only JSON).
 - [abliteration/architecture.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/architecture.py): Explicit residual writer maps for `gpt_oss`, `kimi_linear`, `glm4_moe_lite`, `flint`, `gemma3`, `qwen3`, `qwen3_5`, and `llama`, plus `--embed-policy` and `--layer-band`.
 - [abliteration/math.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/math.py): Biprojection, SVD effective-rank diagnostics, and orthonormal rank-k projectors.
 - [abliteration/conversion.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/conversion.py): Verified MXFP4 -> bf16 preparation for `openai/gpt-oss-20b` and `openai/gpt-oss-120b`.

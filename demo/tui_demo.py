@@ -25,7 +25,8 @@ from rich.table import Table
 from rich.text import Text
 
 ROOT = Path(__file__).resolve().parents[1]
-RESULTS_DIR = ROOT / 'evaluation' / 'results'
+_CWD_RESULTS = Path.cwd() / 'evaluation' / 'results'
+RESULTS_DIR = _CWD_RESULTS if _CWD_RESULTS.is_dir() else (ROOT / 'evaluation' / 'results')
 
 PRESETS = {
     '/1': (

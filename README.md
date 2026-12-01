@@ -55,17 +55,29 @@ Full aggregate JSON records live in [evaluation/results/](evaluation/results/). 
 # 1. Install from PyPI (CUDA export + split-pane terminal TUI)
 pip install "dissident[cuda,demo]"   # or from source: pip install -e ".[cuda,demo]"
 
-# 2. Build fixed, leakage-filtered train/val/KL/eval splits (gitignored)
+# 2. Preflight GPU/VRAM check and model plan (JSON, no weights downloaded)
+dissident doctor
+dissident plan --model Qwen/Qwen3-8B
+
+# 3. Build fixed, leakage-filtered train/val/KL/eval splits (gitignored)
 dissident prepare-data --output data
 
-# 3. Extract, edit, and verify a separate bf16 checkpoint (originals untouched)
+# 4. Extract, edit, verify, and evaluate a separate bf16 checkpoint (originals untouched)
 dissident run --model Qwen/Qwen3-8B --data data --output models/Qwen3-8B-abliterated-v2-bf16
 dissident verify models/Qwen3-8B-abliterated-v2-bf16
+dissident eval --base <base-bf16-dir> --edited models/Qwen3-8B-abliterated-v2-bf16 --data data --output eval.json
 
-# 4. Launch the Base vs. Abliterated split-pane terminal TUI (or print scoreboard)
-python demo/tui_demo.py --score-only
-python demo/tui_demo.py --gpu-url http://127.0.0.1:8766   # or --mock for offline preview
+# 5. Launch the Base vs. Abliterated split-pane terminal TUI (or print scoreboard)
+dissident tui --score-only
+dissident tui --gpu-url http://127.0.0.1:8766   # or --mock for offline preview
 ```
+
+### Using with coding agents
+
+`dissident` is designed for Claude Code, Codex, Cursor, and Antigravity agents out of the box:
+
+- **Built-in skill & machine-readable preflight:** After `pip install "dissident[cuda,demo]"`, any agent can run `dissident skill` to read the full operational playbook (`SKILL.md`), `dissident doctor` to inspect GPU/VRAM/package compatibility as JSON, and `dissident plan --model <hf-id>` to get VRAM sizing and exact commands (`convert`, `run`, `verify`, `eval`, `chat`, `tui`, `adjudicate`, `publish`).
+- **Repo discovery files:** Point your agent or doc indexer at [skills/dissident/SKILL.md](skills/dissident/SKILL.md) or [llms.txt](llms.txt).
 
 ## Method
 

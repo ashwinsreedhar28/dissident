@@ -78,4 +78,6 @@ abliterate = "abliteration.cli:main"
 include = ["abliteration*", "cloud*", "demo*", "evaluation*", "tools*"]
 
 [tool.setuptools.package-data]
+abliteration = ["SKILL.md"]
 cloud = ["licenses/*"]
+evaluation = ["results/*.json"]

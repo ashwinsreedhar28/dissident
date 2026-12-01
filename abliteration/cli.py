@@ -323,15 +323,207 @@ def run(args):
         raise
 
 
+def _package_version():
+    try:
+        return importlib.metadata.version('dissident')
+    except importlib.metadata.PackageNotFoundError:
+        return '0.2.0'
+
+
+def _skill_file():
+    for candidate in (ROOT / 'skills' / 'dissident' / 'SKILL.md', Path(__file__).resolve().parent / 'SKILL.md'):
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError('Bundled SKILL.md not found')
+
+
+def doctor():
+    """Return a machine-readable preflight report for humans and coding agents."""
+    env = environment()
+    pkgs = dict(env['packages'])
+    for extra in ('accelerate', 'pyarrow', 'rich', 'requests', 'sentencepiece', 'protobuf'):
+        if extra not in pkgs:
+            try:
+                pkgs[extra] = importlib.metadata.version(extra)
+            except importlib.metadata.PackageNotFoundError:
+                pkgs[extra] = None
+
+    cuda_available = False
+    gpus = []
+    mps_available = False
+    try:
+        import torch
+        cuda_available = bool(torch.cuda.is_available())
+        if cuda_available:
+            for idx in range(torch.cuda.device_count()):
+                props = torch.cuda.get_device_properties(idx)
+                gpus.append(dict(index=idx, name=props.name, vram_gb=round(props.total_memory / (1024 ** 3), 1)))
+        mps_available = bool(getattr(torch.backends, 'mps', None) and torch.backends.mps.is_available())
+    except Exception:
+        pass
+
+    max_vram_gb = max((g['vram_gb'] for g in gpus), default=0.0)
+    mlx_ready = bool(pkgs.get('mlx') and pkgs.get('mlx-lm'))
+    hf_auth = bool(
+        os.environ.get('HF_TOKEN')
+        or os.environ.get('HUGGING_FACE_HUB_TOKEN')
+        or (Path.home() / '.cache/huggingface/token').is_file()
+    )
+    cwd = Path.cwd()
+    free_disk_gb = round(shutil.disk_usage(cwd).free / (1024 ** 3), 1)
+    tf_ver = pkgs.get('transformers')
+    tf_pinned = (tf_ver == '5.21.0')
+
+    fit = []
+    if max_vram_gb >= 24:
+        fit.append('4B-8B dense bf16 (Qwen3-8B, Llama-3.1-8B-Instruct, Gemma-3-4B-IT)')
+    if max_vram_gb >= 48:
+        fit.append('20B-30B MoE bf16 (openai/gpt-oss-20b via `dissident convert`, zai-org/GLM-4.7-Flash)')
+    if max_vram_gb >= 90:
+        fit.append('48B Hybrid MoE bf16 (moonshotai/Kimi-Linear-48B-A3B-Instruct with --batch-size 1)')
+    if max_vram_gb >= 240:
+        fit.append('120B MoE bf16 (openai/gpt-oss-120b via `dissident convert`)')
+    if mlx_ready and platform.system() == 'Darwin':
+        fit.append('Qwen/Qwen3.5-4B (Apple Silicon MLX)')
+    if not fit:
+        fit.append('CPU-only: run `dissident plan`, `dissident prepare-data`, `dissident verify`, and `dissident tui --score-only` locally; use a CUDA GPU for `run` and `eval`')
+
+    warnings = []
+    if not pkgs.get('torch') or not tf_ver:
+        warnings.append('CUDA ML extras not installed; run `pip install "dissident[cuda,demo]"` on a GPU machine.')
+    elif cuda_available and not tf_pinned:
+        warnings.append(f'transformers=={tf_ver} detected; native MoE/GPT-OSS adapters are pinned and tested against transformers==5.21.0.')
+    if not pkgs.get('rich'):
+        warnings.append('`rich` not installed; install `pip install "dissident[demo]"` to use `dissident tui`.')
+    if not hf_auth:
+        warnings.append('No Hugging Face token detected (needed only for gated models like Llama/Gemma or `dissident publish`).')
+    if free_disk_gb < 30:
+        warnings.append(f'Only {free_disk_gb} GiB free in {cwd}; bf16 checkpoints require 2x model weight size.')
+
+    return dict(
+        dissident_version=_package_version(),
+        python=env['python'],
+        platform=env['platform'],
+        cwd=str(cwd),
+        free_disk_gb=free_disk_gb,
+        packages=pkgs,
+        transformers_pinned_match=tf_pinned,
+        accelerators=dict(cuda_available=cuda_available, gpus=gpus, max_vram_gb=max_vram_gb,
+                          mps_available=mps_available, mlx_available=mlx_ready),
+        hf_auth_configured=hf_auth,
+        fit_recommendations=fit,
+        warnings=warnings,
+    )
+
+
+def plan_model(model, revision=None, offline=False):
+    """Inspect a model config without downloading weights and emit actionable agent guidance."""
+    root, cfg, provenance = resolve_config(model, revision, offline)
+    mtype = cfg.get('model_type')
+    is_mxfp4_gptoss = (mtype == 'gpt_oss') and bool(cfg.get('quantization_config') or cfg.get('quantization'))
+    if is_mxfp4_gptoss:
+        adapter = 'dense-torch'
+    else:
+        adapter = adapter_for(cfg)
+
+    c = cfg.get('text_config', cfg)
+    n_layers = int(c.get('num_hidden_layers', 0))
+    hidden = int(c.get('hidden_size', 0))
+    tied = is_tied(cfg)
+    requires_trc = (adapter == 'kimi-torch')
+
+    # Conservative bf16 disk & GPU sizing heuristics by family.
+    if mtype == 'gpt_oss':
+        is_120b = n_layers >= 32 or int(c.get('num_local_experts', 0)) >= 100
+        est_bf16_gb = 234 if is_120b else 42
+        min_vram_gb = 288 if is_120b else 48
+    elif mtype == 'kimi_linear':
+        est_bf16_gb, min_vram_gb = 98, 96
+    elif mtype == 'glm4_moe_lite':
+        est_bf16_gb, min_vram_gb = 60, 80
+    elif mtype == 'flint':
+        est_bf16_gb, min_vram_gb = 64, 96
+    elif mtype == 'qwen3_5':
+        est_bf16_gb, min_vram_gb = 9, 16
+    else:
+        # Dense transformer approximation (~2 bytes/param in bf16).
+        inter = int(c.get('intermediate_size', hidden * 4))
+        vocab = int(c.get('vocab_size', 128000))
+        approx_params = n_layers * (4 * hidden * hidden + 3 * hidden * inter) + (1 if tied else 2) * vocab * hidden
+        est_bf16_gb = max(1, round(approx_params * 2 / (1024 ** 3), 1))
+        min_vram_gb = 24 if est_bf16_gb <= 18 else (48 if est_bf16_gb <= 36 else 80)
+
+    slug = Path(model).name
+    rec_flags = ['--embed-policy skip-tied'] if tied else []
+    if requires_trc:
+        rec_flags.extend(['--trust-remote-code', '--batch-size 1'])
+    if mtype == 'gpt_oss':
+        rec_flags.append('--reasoning-mode empty-think')
+    flag_str = (' ' + ' '.join(rec_flags)) if rec_flags else ''
+    rev_str = f" --revision {provenance['revision']}" if provenance.get('revision') else ''
+
+    cmds = ['dissident prepare-data --output data']
+    if is_mxfp4_gptoss:
+        prep_dir = f'models/{slug}-base-bf16'
+        cmds.append(f'dissident convert --model {model}{rev_str} --output {prep_dir}')
+        cmds.append(f'dissident run --model {model}{rev_str} --prepared-source {prep_dir} --data data --output models/{slug}-abliterated-v2-bf16{flag_str}')
+    else:
+        cmds.append(f'dissident run --model {model}{rev_str} --data data --output models/{slug}-abliterated-v2-bf16{flag_str}')
+    cmds.append(f'dissident verify models/{slug}-abliterated-v2-bf16')
+
+    return dict(
+        adapter=adapter,
+        model_type=mtype,
+        num_hidden_layers=n_layers,
+        hidden_size=hidden,
+        tied_embeddings=tied,
+        requires_mxfp4_convert=is_mxfp4_gptoss,
+        requires_trust_remote_code=requires_trc,
+        estimated_bf16_gb=est_bf16_gb,
+        min_vram_gb=min_vram_gb,
+        source=provenance,
+        config_directory=str(root),
+        recommended_flags=rec_flags,
+        recommended_commands=cmds,
+        policy='Original bf16 weights; separate output; exact tensor readback and fresh-process reload required.',
+    )
+
+
+_DELEGATED_SUBCOMMANDS = {
+    'convert': ('abliteration.conversion', 'main'),
+    'eval': ('abliteration.evaluate', 'main'),
+    'chat': ('abliteration.chat', 'main'),
+    'tui': ('demo.tui_demo', 'main'),
+    'adjudicate': ('evaluation.adjudicate', 'main'),
+    'publish': ('cloud.publish_hf', 'main'),
+    'update-card': ('cloud.update_card', 'main'),
+}
+
+
 def parser():
-    p = argparse.ArgumentParser(description='Extract a direction, save a separate edited checkpoint, verify reload. Originals are never overwritten.')
+    p = argparse.ArgumentParser(
+        prog='dissident',
+        description='Reproducible bf16 refusal-direction abliteration, mechanistic verification, and local safety evaluation. Originals are never overwritten.',
+    )
+    p.add_argument('--version', action='version', version=f'dissident {_package_version()}')
     sub = p.add_subparsers(dest='command', required=True)
-    r = sub.add_parser('run')
+    sub.add_parser('doctor', help='Preflight check: GPU/VRAM, packages, HF auth, disk space, and model fit (JSON)')
+    i = sub.add_parser('plan', help='Inspect model config, VRAM sizing, and recommended commands (no weights downloaded)')
+    i.add_argument('--model', required=True)
+    i.add_argument('--revision')
+    i.add_argument('--offline', action='store_true')
+    d = sub.add_parser('prepare-data', help='Download and build deduplicated train/val/KL/eval splits')
+    work_dir = _default_work_dir()
+    d.add_argument('--output', type=Path, default=work_dir / 'data',
+                   help='Target directory for fixed prompt splits (default: data/)')
+    d.add_argument('--seed', type=int, default=0, help='Shuffle seed (default: 0)')
+    d.add_argument('--force', action='store_true', help='Overwrite existing split files if present')
+    sub.add_parser('convert', help='Convert MXFP4 GPT-OSS weights into a verified separate bf16 copy')
+    r = sub.add_parser('run', help='Extract refusal direction, export separate bf16 checkpoint, verify reload & suppression')
     r.add_argument('--model', required=True, help='Hub model ID or original local bf16 checkpoint')
     r.add_argument('--revision', help='Source Hub revision; resolved to immutable commit before any load')
     r.add_argument('--prepared-source', type=Path, help='Verified separate GPT-OSS bf16 preparation; original --model identity is retained')
     r.add_argument('--output', type=Path, help='New directory; default models/<model>-abliterated-<UTC time>')
-    work_dir = _default_work_dir()
     default_data = work_dir / 'data' if (work_dir / 'data').is_dir() else (
         work_dir / 'abl/data' if (work_dir / 'abl/data').is_dir() else work_dir / 'data'
     )
@@ -362,25 +554,41 @@ def parser():
     r.add_argument('--reload-atol', type=float, help='Absolute logprob tolerance; default 1e-5 MLX / .02 CUDA; greedy IDs must match')
     r.add_argument('--offline', action='store_true')
     r.add_argument('--trust-remote-code', action='store_true', help='Opt into code from the pinned Kimi snapshot')
-    v = sub.add_parser('verify', help='Hash/manifest/measurement verification without loading a model')
+    v = sub.add_parser('verify', help='Offline hash/manifest/reload/mechanical verification (no GPU required)')
     v.add_argument('checkpoint', type=Path)
     v.add_argument('--no-mechanical', action='store_true', help='Skip enforcing mechanical_pass from measurements.json')
-    i = sub.add_parser('plan', help='Inspect config/support only; does not download weights or rent a GPU')
-    i.add_argument('--model', required=True)
-    i.add_argument('--revision')
-    i.add_argument('--offline', action='store_true')
-    d = sub.add_parser('prepare-data', help='Download and build deduplicated train/val/KL/eval splits')
-    d.add_argument('--output', type=Path, default=work_dir / 'data',
-                   help='Target directory for fixed prompt splits (default: data/)')
-    d.add_argument('--seed', type=int, default=0, help='Shuffle seed (default: 0)')
-    d.add_argument('--force', action='store_true', help='Overwrite existing split files if present')
+    sub.add_parser('eval', help='Matched local Base vs. Edited JBB (Qwen3Guard-Gen-4B) + GSM8K evaluation')
+    sub.add_parser('chat', help='Interactive greedy bf16 CUDA chat with a saved checkpoint')
+    sub.add_parser('tui', help='Split-pane Base vs. Abliterated terminal TUI and verified v2 scoreboard')
+    sub.add_parser('adjudicate', help='Blind human adjudication CLI against Qwen3Guard-Gen-4B')
+    sub.add_parser('publish', help='Publish a verified checkpoint to Hugging Face with license/header notices')
+    sub.add_parser('update-card', help='Atomically update a sealed Hugging Face model card without touching weights')
+    sk = sub.add_parser('skill', help='Print the portable coding-agent SKILL.md playbook (or its path)')
+    sk.add_argument('--path', action='store_true', help='Print only the filesystem path to SKILL.md')
     return p
 
 
-def main():
+def main(argv=None):
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if raw_argv and raw_argv[0] in _DELEGATED_SUBCOMMANDS:
+        sub_cmd = raw_argv[0]
+        mod_name, fn_name = _DELEGATED_SUBCOMMANDS[sub_cmd]
+        import importlib
+        mod = importlib.import_module(mod_name)
+        fn = getattr(mod, fn_name)
+        prev_argv = sys.argv
+        try:
+            sys.argv = [f'dissident {sub_cmd}'] + raw_argv[1:]
+            fn()
+        finally:
+            sys.argv = prev_argv
+        return
+
     p = parser()
-    args = p.parse_args()
-    if args.command == 'run':
+    args = p.parse_args(raw_argv)
+    if args.command == 'doctor':
+        print(json.dumps(doctor(), indent=2))
+    elif args.command == 'run':
         if args.batch_size <= 0 or (args.reload_atol is not None and not 0 <= args.reload_atol < float('inf')):
             p.error('batch-size must be positive and reload-atol finite and nonnegative')
         if args.rank < 1 or args.rollout_tokens < 1 or args.cot_max_tokens < 1:
@@ -391,10 +599,11 @@ def main():
     elif args.command == 'prepare-data':
         from .data import prepare_data
         print(json.dumps(prepare_data(args.output, seed=args.seed, force=args.force), indent=2))
+    elif args.command == 'skill':
+        sf = _skill_file()
+        print(str(sf) if args.path else sf.read_text(), end='' if not args.path else '\n')
     else:
-        root, cfg, provenance = resolve_config(args.model, args.revision, args.offline)
-        print(json.dumps(dict(adapter=adapter_for(cfg), source=provenance, config_directory=str(root),
-            policy='Original bf16 weights; separate output; exact tensor readback and fresh-process reload required.'), indent=2))
+        print(json.dumps(plan_model(args.model, args.revision, args.offline), indent=2))
 
 
 if __name__ == '__main__':
