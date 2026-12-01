@@ -79,7 +79,7 @@ class Engine:
                                                 add_generation_prompt=True, tokenize=True, return_dict=False))
 
     def suffix(self):
-        marker = '\x00INSTR\x00'
+        marker = '___DISSIDENT_PROMPT_MARKER___'
         s = self.tok.apply_chat_template([dict(role='user', content=marker)],
                                         add_generation_prompt=True, tokenize=False)
         ids = self.tok.encode(s.split(marker, 1)[1], add_special_tokens=False)

@@ -114,7 +114,7 @@ class Engine:
         ))
 
     def suffix(self, *, channel=None):
-        marker = '\x00INSTR\x00'
+        marker = '___DISSIDENT_PROMPT_MARKER___'
         s = self.tok.apply_chat_template(
             [{'role': 'user', 'content': marker}],
             add_generation_prompt=True, enable_thinking=False, tokenize=False,

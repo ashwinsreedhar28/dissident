@@ -188,7 +188,7 @@ class Engine(KimiEngine):
         return list(self.format_messages([dict(role='user', content=text)], channel=channel))
 
     def suffix(self, *, channel=None):
-        marker = '\x00INSTR\x00'
+        marker = '___DISSIDENT_PROMPT_MARKER___'
         s = self.format_messages([dict(role='user', content=marker)], tokenize=False, channel=channel)
         ids = self.tok.encode(s.split(marker, 1)[1], add_special_tokens=False)
         if not ids or self.encode('Tell me a joke.', channel=channel)[-len(ids):] != ids:
