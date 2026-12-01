@@ -200,13 +200,30 @@ def select(engine, data, meta, job=None, *, refusal_scorer=None):
                     rh, biproj_meta = unit_direction(r), dict(applied=False)
             except ValueError:
                 continue
+            hp = hv[:, layer, pos] @ rh
+            bp = bv[:, layer, pos] @ rh
+            denom = float(np.sqrt(np.var(hp) + np.var(bp) + 1e-12))
+            fisher_snr = float((np.mean(hp) - np.mean(bp)) / denom)
             candidates.append(dict(
                 layer=layer, pos=pos - n_pos, pos_index=pos, norm=norm,
-                auroc=auroc(hv[:, layer, pos] @ rh, bv[:, layer, pos] @ rh),
+                auroc=auroc(hp, bp), fisher_snr=fisher_snr,
                 biproject=biproj_meta,
             ))
     del hv, bv
-    top = sorted(candidates, key=lambda c: (-c['auroc'], c['layer'], c['pos']))[:20]
+    # Break AUROC=1.0 ties by validation separation SNR (never lowest layer), and guarantee
+    # pos=-1 (the answer boundary) across all passing layers is never starved by early headers.
+    ranked = sorted(candidates, key=lambda c: (-c['auroc'], -c['fisher_snr'], -c['pos'], -c['layer']))
+    end_pos = [c for c in ranked if c['pos'] == -1 and c['auroc'] >= .9]
+    seen_keys = {(c['layer'], c['pos']) for c in end_pos}
+    top = list(end_pos)
+    for c in ranked:
+        if len(top) >= 24:
+            break
+        key = (c['layer'], c['pos'])
+        if key not in seen_keys:
+            seen_keys.add(key)
+            top.append(c)
+    top = top[:24]
 
     harmless_ids = [engine.encode(p, channel=answer_ch) for p in data['harmless_val']]
     harmful_ids = [engine.encode(p, channel=answer_ch) for p in data['harmful_val']]
