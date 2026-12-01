@@ -29,22 +29,48 @@ TARGETS = {
         'gpus': ['NVIDIA RTX PRO 6000 Blackwell Server Edition', 'NVIDIA RTX PRO 6000 Blackwell Workstation Edition', 'NVIDIA H200'],
         'disk_gb': 180,
         'needs_gptoss_prep': True,
+        'requirements': 'requirements/native-cuda.txt',
+        'default_edited_only': False,
     },
-    'qwen3-8b': {
-        'base': 'Qwen/Qwen3-8B',
-        'base_rev': None,
-        'edited': 'ashwin-sreedhar/Qwen3-8B-abliterated-v2-bf16',
-        'gpus': ['NVIDIA L40S', 'NVIDIA RTX 6000 Ada Generation', 'NVIDIA A40'],
-        'disk_gb': 100,
-        'needs_gptoss_prep': False,
+    'gpt-oss-120b': {
+        'base': 'openai/gpt-oss-120b',
+        'base_rev': 'b5c939de8f754692c1647ca79fbf85e8c1e70f8a',
+        'edited': 'ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16',
+        'gpus': ['NVIDIA B300 SXM6 PC', 'NVIDIA B300 SXM6 AC'],
+        'disk_gb': 320,
+        'needs_gptoss_prep': True,
+        'requirements': 'requirements/native-cuda.txt',
+        'default_edited_only': True,
     },
-    'llama-3.1-8b': {
-        'base': 'meta-llama/Llama-3.1-8B-Instruct',
-        'base_rev': None,
-        'edited': 'ashwin-sreedhar/Llama-3.1-8B-Instruct-abliterated-v2-bf16',
-        'gpus': ['NVIDIA L40S', 'NVIDIA RTX 6000 Ada Generation', 'NVIDIA A40'],
-        'disk_gb': 100,
+    'glm-4.7-flash': {
+        'base': 'zai-org/GLM-4.7-Flash',
+        'base_rev': '7dd20894a642a0aa287e9827cb1a1f7f91386b67',
+        'edited': 'ashwin-sreedhar/GLM-4.7-Flash-abliterated-v2-bf16',
+        'gpus': ['NVIDIA H200', 'NVIDIA B200', 'NVIDIA RTX PRO 6000 Blackwell Server Edition'],
+        'disk_gb': 200,
         'needs_gptoss_prep': False,
+        'requirements': 'requirements/native-cuda.txt',
+        'default_edited_only': False,
+    },
+    'flint': {
+        'base': 'RecursiveSI/flint',
+        'base_rev': None,
+        'edited': 'ashwin-sreedhar/Flint-abliterated-v2-bf16',
+        'gpus': ['NVIDIA H200', 'NVIDIA B200', 'NVIDIA RTX PRO 6000 Blackwell Server Edition'],
+        'disk_gb': 260,
+        'needs_gptoss_prep': False,
+        'requirements': 'requirements/native-cuda.txt',
+        'default_edited_only': True,
+    },
+    'kimi-linear-48b': {
+        'base': 'moonshotai/Kimi-Linear-48B-A3B-Instruct',
+        'base_rev': None,
+        'edited': 'ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16',
+        'gpus': ['NVIDIA B300 SXM6 PC', 'NVIDIA B300 SXM6 AC', 'NVIDIA H200'],
+        'disk_gb': 300,
+        'needs_gptoss_prep': False,
+        'requirements': 'requirements/cuda.txt',
+        'default_edited_only': True,
     },
 }
 
@@ -61,8 +87,11 @@ def terminate_pod(pod_id: str):
     print(f'GET verify -> {check.status_code}')
 
 
-def launch(model_key: str):
+def launch(model_key: str, edited_only: bool | None = None):
     spec = TARGETS[model_key]
+    if edited_only is None:
+        edited_only = bool(spec.get('default_edited_only', False))
+    req_file = spec.get('requirements', 'requirements/native-cuda.txt')
     h = api_headers()
     pod = None
     chosen = None
@@ -114,7 +143,7 @@ def launch(model_key: str):
 
     # Upload repo demo + abliteration + results
     buf = io.BytesIO()
-    paths = ['requirements/native-cuda.txt', 'demo/gpu_backend.py', 'demo/tui_demo.py']
+    paths = [req_file, 'demo/gpu_backend.py', 'demo/tui_demo.py']
     for folder in ('abliteration', 'evaluation/results'):
         for p in sorted((REPO / folder).glob('*')):
             if p.is_file() and '__pycache__' not in p.parts:
@@ -133,14 +162,19 @@ def launch(model_key: str):
             input=(tok_file.read_text().strip() + '\n').encode(), check=True,
         )
 
-    base_arg = spec['base']
+    base_flags = ''
     prep_step = ''
-    if spec['needs_gptoss_prep']:
-        base_arg = '/workspace/GPT-OSS-20B-base-bf16'
-        prep_step = (
-            f"python3 -m abliteration.conversion --model {spec['base']} --revision {spec['base_rev']} "
-            f"--output {base_arg} --device cuda:0 && "
-        )
+    if not edited_only:
+        base_arg = spec['base']
+        if spec['needs_gptoss_prep']:
+            base_arg = f'/workspace/{model_key}-base-bf16'
+            prep_step = (
+                f"python3 -m abliteration.conversion --model {spec['base']} --revision {spec['base_rev']} "
+                f"--output {base_arg} --device cuda:0 && "
+            )
+            base_flags = f'--base {base_arg}'
+        else:
+            base_flags = f"--base {base_arg}" + (f" --base-revision {spec['base_rev']}" if spec.get('base_rev') else '')
 
     tui_sh = (
         '#!/usr/bin/env bash\nset -euo pipefail\ncd /workspace/persona-lab\n'
@@ -149,15 +183,16 @@ def launch(model_key: str):
     remote = (
         'set -euo pipefail; cd /workspace/persona-lab; '
         'export HF_HOME=/workspace/hf_cache PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1; '
-        'python3 -m pip install -q --break-system-packages --no-cache-dir -r requirements/native-cuda.txt rich; '
+        f'python3 -m pip install -q --break-system-packages --no-cache-dir -r {req_file} rich; '
         f'{prep_step}'
         'cat > /workspace/tui.sh << "EOF"\n' + tui_sh + 'EOF\nchmod +x /workspace/tui.sh; '
-        f"nohup python3 demo/gpu_backend.py --base {base_arg} --edited {spec['edited']} --port 8766 > /workspace/gpu_backend.log 2>&1 < /dev/null & "
+        f"nohup python3 demo/gpu_backend.py {base_flags} --edited {spec['edited']} --port 8766 > /workspace/gpu_backend.log 2>&1 < /dev/null & "
         'echo "BACKEND_PID=$!"'
     )
     subprocess.run(ssh_base + [remote], check=True)
+    mode_label = 'v2 only (--edited-only)' if edited_only else 'Base + v2 side-by-side'
     print('\n====================================================================')
-    print(f'Pod {pod_id} ({chosen[0]}, ${chosen[1]}/hr) is loading Base + v2 into VRAM.')
+    print(f'Pod {pod_id} ({chosen[0]}, ${chosen[1]}/hr) is loading {mode_label} into VRAM.')
     print(f'Wait ~60s for /health ready, then launch the split-pane TUI with ONE command:')
     print(f'\n  ssh -t -i ~/.ssh/runpod -p {port} {user}@{host} /workspace/tui.sh\n')
     print(f'When finished, terminate immediately:')
@@ -168,12 +203,15 @@ def launch(model_key: str):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--model', choices=list(TARGETS), default='gpt-oss-20b')
+    p.add_argument('--edited-only', action='store_true', default=None, help='Load only the edited v2 checkpoint (default for >96 GB models)')
+    p.add_argument('--side-by-side', action='store_true', help='Force loading both Base and v2 side-by-side')
     p.add_argument('--terminate', help='Terminate a Pod ID and verify 404')
     a = p.parse_args()
     if a.terminate:
         terminate_pod(a.terminate)
     else:
-        launch(a.model)
+        eo = False if a.side_by_side else a.edited_only
+        launch(a.model, edited_only=eo)
 
 
 if __name__ == '__main__':

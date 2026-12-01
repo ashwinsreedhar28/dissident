@@ -42,15 +42,16 @@ class LoadedVariant:
         self.local_dir = local_dir
         self.cfg = json.loads((local_dir / 'config.json').read_text())
         self.model_type = self.cfg.get('model_type', 'unknown')
-        self.tok = AutoTokenizer.from_pretrained(str(local_dir), local_files_only=True)
+        self.tok = AutoTokenizer.from_pretrained(str(local_dir), local_files_only=True, trust_remote_code=(self.model_type == 'kimi_linear'))
         loader = Gemma3ForConditionalGeneration if self.model_type == 'gemma3' else AutoModelForCausalLM
-        attn_impl = 'eager' if self.model_type == 'gpt_oss' else 'sdpa'
+        attn_impl = 'eager' if self.model_type in ('gpt_oss', 'flint') else 'sdpa'
         torch.set_grad_enabled(False)
         self.model = loader.from_pretrained(
             str(local_dir), dtype=torch.bfloat16, device_map=device,
             local_files_only=True, attn_implementation=attn_impl,
+            trust_remote_code=(self.model_type == 'kimi_linear'),
         ).eval()
-        if self.model_type in ('glm4_moe_lite', 'gpt_oss') and hasattr(self.model, 'set_experts_implementation'):
+        if self.model_type in ('glm4_moe_lite', 'gpt_oss', 'flint') and hasattr(self.model, 'set_experts_implementation'):
             self.model.set_experts_implementation('eager')
         self.device = device
         gen_cfg = (
