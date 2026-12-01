@@ -197,7 +197,11 @@ def run(args):
     embed_policy = getattr(args, 'embed_policy', 'skip-tied')
     reasoning_mode = getattr(args, 'reasoning_mode', 'empty-think')
     selector = getattr(args, 'selector', 'rollout')
-    biproject = getattr(args, 'biproject', True)
+    biproject = getattr(args, 'biproject', 'auto')
+    if biproject is True:
+        biproject = 'on'
+    elif biproject is False:
+        biproject = 'off'
     rank = getattr(args, 'rank', 1)
     layer_scope = getattr(args, 'layer_scope', 'global')
     rollout_tokens = getattr(args, 'rollout_tokens', 24)
@@ -331,8 +335,10 @@ def parser():
     r.add_argument('--rank', type=int, default=1, help='Subspace projection rank k (default 1)')
     r.add_argument('--layer-scope', choices=['global', 'per-layer'], default='global',
                    help='Apply one global basis across all layers (default) or layer-localized bases')
-    r.add_argument('--no-biproject', action='store_false', dest='biproject', default=True,
-                   help='Disable biprojection (orthogonalizing direction against harmless mean activation)')
+    r.add_argument('--biproject-mode', dest='biproject', choices=['auto', 'on', 'off'], default='auto',
+                   help='Biprojection mode: auto screens both biprojected and raw directions (default), on, or off')
+    r.add_argument('--no-biproject', action='store_const', const='off', dest='biproject',
+                   help='Disable biprojection (alias for --biproject-mode off)')
     r.add_argument('--allow-mechanical-fail', action='store_true',
                    help='Do not fail verify/publication if forward-pass projection ratio exceeds 1%%')
     r.add_argument('--reload-atol', type=float, help='Absolute logprob tolerance; default 1e-5 MLX / .02 CUDA; greedy IDs must match')

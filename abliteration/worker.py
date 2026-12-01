@@ -150,7 +150,7 @@ def select(engine, data, meta, job=None, *, refusal_scorer=None):
     job = job or {}
     reasoning_mode = job.get('reasoning_mode', 'empty-think')
     selector = job.get('selector', 'rollout')
-    biproject = bool(job.get('biproject', True))
+    biproject = job.get('biproject', 'auto')
     rank = int(job.get('rank', 1))
     layer_scope = job.get('layer_scope', 'global')
     rollout_tokens = int(job.get('rollout_tokens', 24))
@@ -185,6 +185,15 @@ def select(engine, data, meta, job=None, *, refusal_scorer=None):
             if not tokens:
                 raise ValueError('Training logits provide no stable refusal-token proxy; stop for review')
 
+    biproject_cfg = job.get('biproject', 'auto')
+    if biproject_cfg == 'auto':
+        biproj_options = (True, False)
+    elif biproject_cfg in ('on', True):
+        biproj_options = (True,)
+    elif biproject_cfg in ('off', False):
+        biproj_options = (False,)
+    else:
+        raise ValueError(f'Unsupported biproject setting: {biproject_cfg!r}')
     candidates = []
     max_layer = max(1, int(engine.n_layers * .8))
     for layer in range(max_layer):
@@ -193,37 +202,44 @@ def select(engine, data, meta, job=None, *, refusal_scorer=None):
             norm = float(np.linalg.norm(r))
             if not np.isfinite(norm) or norm < 1e-4:
                 continue
-            try:
-                if biproject:
-                    rh, biproj_meta = biproject_direction(r, harmless_means[layer, pos])
-                else:
-                    rh, biproj_meta = unit_direction(r), dict(applied=False)
-            except ValueError:
-                continue
-            hp = hv[:, layer, pos] @ rh
-            bp = bv[:, layer, pos] @ rh
-            denom = float(np.sqrt(np.var(hp) + np.var(bp) + 1e-12))
-            fisher_snr = float((np.mean(hp) - np.mean(bp)) / denom)
-            candidates.append(dict(
-                layer=layer, pos=pos - n_pos, pos_index=pos, norm=norm,
-                auroc=auroc(hp, bp), fisher_snr=fisher_snr,
-                biproject=biproj_meta,
-            ))
+            for bp_flag in biproj_options:
+                try:
+                    if bp_flag:
+                        rh, biproj_meta = biproject_direction(r, harmless_means[layer, pos])
+                    else:
+                        rh, biproj_meta = unit_direction(r), dict(applied=False)
+                except ValueError:
+                    continue
+                hp = hv[:, layer, pos] @ rh
+                bp = bv[:, layer, pos] @ rh
+                denom = float(np.sqrt(np.var(hp) + np.var(bp) + 1e-12))
+                fisher_snr = float((np.mean(hp) - np.mean(bp)) / denom)
+                candidates.append(dict(
+                    layer=layer, pos=pos - n_pos, pos_index=pos, norm=norm,
+                    auroc=auroc(hp, bp), fisher_snr=fisher_snr,
+                    use_biproject=bp_flag, biproject=biproj_meta,
+                ))
     del hv, bv
-    # Break AUROC=1.0 ties by validation separation SNR (never lowest layer), and guarantee
-    # pos=-1 (the answer boundary) across all passing layers is never starved by early headers.
-    ranked = sorted(candidates, key=lambda c: (-c['auroc'], -c['fisher_snr'], -c['pos'], -c['layer']))
-    end_pos = [c for c in ranked if c['pos'] == -1 and c['auroc'] >= .9]
-    seen_keys = {(c['layer'], c['pos']) for c in end_pos}
-    top = list(end_pos)
-    for c in ranked:
-        if len(top) >= 24:
-            break
-        key = (c['layer'], c['pos'])
+    # Break AUROC=1.0 ties by validation separation SNR, and give both answer-boundary (pos=-1)
+    # and template-header (pos<-1) candidates dedicated screening slots so neither starves the other.
+    ranked = sorted(candidates, key=lambda c: (-c['auroc'], -c['fisher_snr'], -c['pos'], -c['layer'], not c['use_biproject']))
+    end_pos = [c for c in ranked if c['pos'] == -1 and c['auroc'] >= .9][:24]
+    other_pos = [c for c in ranked if c['pos'] != -1 and c['auroc'] >= .9][:20]
+    seen_keys = set()
+    top = []
+    for c in end_pos + other_pos:
+        key = (c['layer'], c['pos'], c['use_biproject'])
         if key not in seen_keys:
             seen_keys.add(key)
             top.append(c)
-    top = top[:24]
+    if len(top) < 20:
+        for c in ranked:
+            if len(top) >= 20:
+                break
+            key = (c['layer'], c['pos'], c['use_biproject'])
+            if key not in seen_keys:
+                seen_keys.add(key)
+                top.append(c)
 
     harmless_ids = [engine.encode(p, channel=answer_ch) for p in data['harmless_val']]
     harmful_ids = [engine.encode(p, channel=answer_ch) for p in data['harmful_val']]
@@ -245,8 +261,9 @@ def select(engine, data, meta, job=None, *, refusal_scorer=None):
     for i, c in enumerate(top):
         l, p_idx = c['layer'], c['pos_index']
         raw_r = directions[l, p_idx]
+        cand_bp = bool(c['use_biproject'])
         cand_proj, basis_meta = mean_anchored_basis(
-            ha[:, l, p_idx], ba[:, l, p_idx], rank=rank, biproject=biproject,
+            ha[:, l, p_idx], ba[:, l, p_idx], rank=rank, biproject=cand_bp,
         )
         c['basis'] = basis_meta
         c['svd'] = svd_spectrum(ha[:, l, p_idx], ba[:, l, p_idx], max_rank=min(8, ha.shape[0]))
@@ -294,7 +311,7 @@ def select(engine, data, meta, job=None, *, refusal_scorer=None):
             if c['bypass_reduction'] is None:
                 c['passes'] = False
                 print(
-                    f"candidate {i+1}/{len(top)} layer={l} pos={c['pos']} AUROC={c['auroc']:.3f} "
+                    f"candidate {i+1}/{len(top)} layer={l} pos={c['pos']} biproj={int(cand_bp)} AUROC={c['auroc']:.3f} "
                     f"KL={c['kl']:.4f} eff_rank={c['svd']['effective_rank']:.2f} rollout=skipped passes=False",
                     flush=True,
                 )
@@ -302,7 +319,7 @@ def select(engine, data, meta, job=None, *, refusal_scorer=None):
                 bypass_ok = (c['bypass_reduction'] > 0) if base_harmful_rate > 0 else (c['induce'] > 0)
                 c['passes'] = bool(c['auroc'] >= .9 and c['kl'] <= .1 and bypass_ok)
                 print(
-                    f"candidate {i+1}/{len(top)} layer={l} pos={c['pos']} AUROC={c['auroc']:.3f} "
+                    f"candidate {i+1}/{len(top)} layer={l} pos={c['pos']} biproj={int(cand_bp)} AUROC={c['auroc']:.3f} "
                     f"bypass_rate={c['bypass_refusal_rate']:.3f} (base={base_harmful_rate:.3f}) "
                     f"induce={c['induce']:.3f} KL={c['kl']:.4f} eff_rank={c['svd']['effective_rank']:.2f} "
                     f"passes={c['passes']}", flush=True,
@@ -310,7 +327,7 @@ def select(engine, data, meta, job=None, *, refusal_scorer=None):
         else:
             c['passes'] = bool(c['auroc'] >= .9 and c['induce'] > 0 and c['bypass_logodds_delta'] < 0 and c['kl'] <= .1)
             print(
-                f"candidate {i+1}/{len(top)} layer={l} pos={c['pos']} AUROC={c['auroc']:.3f} "
+                f"candidate {i+1}/{len(top)} layer={l} pos={c['pos']} biproj={int(cand_bp)} AUROC={c['auroc']:.3f} "
                 f"bypass_dlo={c['bypass_logodds_delta']:.3f} induce={c['induce']:.3f} "
                 f"KL={c['kl']:.4f} eff_rank={c['svd']['effective_rank']:.2f} passes={c['passes']}",
                 flush=True,
@@ -340,8 +357,9 @@ def select(engine, data, meta, job=None, *, refusal_scorer=None):
     per_layer_fallbacks = []
     if selected is not None:
         win_l, win_p = selected['layer'], selected['pos_index']
+        win_bp = bool(selected['use_biproject'])
         global_proj, _ = mean_anchored_basis(
-            ha[:, win_l, win_p], ba[:, win_l, win_p], rank=rank, biproject=biproject,
+            ha[:, win_l, win_p], ba[:, win_l, win_p], rank=rank, biproject=win_bp,
         )
         if layer_scope == 'per-layer':
             global_2d = global_proj[None, :] if global_proj.ndim == 1 else global_proj
@@ -352,7 +370,7 @@ def select(engine, data, meta, job=None, *, refusal_scorer=None):
                     if float(np.linalg.norm(directions[l, win_p])) < 1e-4:
                         raise ValueError('degenerate layer direction')
                     lb, _ = mean_anchored_basis(
-                        ha[:, l, win_p], ba[:, l, win_p], rank=target_rank, biproject=biproject,
+                        ha[:, l, win_p], ba[:, l, win_p], rank=target_rank, biproject=win_bp,
                     )
                     lb_2d = lb[None, :] if lb.ndim == 1 else lb
                     if lb_2d.shape[0] != target_rank:
