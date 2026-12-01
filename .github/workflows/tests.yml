@@ -1,0 +1,54 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  cpu-unit-tests:
+    name: CPU & PyTorch Regression Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install CPU PyTorch and dissident dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -r requirements/native-cuda.txt rich
+          pip install --no-deps -e .
+
+      - name: Run non-MLX unit & fixture regression tests
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+        run: |
+          python -m unittest -v \
+            tests.test_abliteration_math \
+            tests.test_adjudicate \
+            tests.test_calibration \
+            tests.test_card_update \
+            tests.test_cloud_release \
+            tests.test_cuda_chat \
+            tests.test_data \
+            tests.test_dense_abliteration \
+            tests.test_glm_abliteration \
+            tests.test_gptoss_abliteration \
+            tests.test_gptoss_pair \
+            tests.test_kimi_compat \
+            tests.test_local_pilot \
+            tests.test_research_checks
+
+      - name: Smoke-test CLI and TUI scoreboard
+        run: |
+          dissident --help > /dev/null
+          python demo/tui_demo.py --score-only > /dev/null
+          python demo/tui_demo.py --mock > /dev/null
