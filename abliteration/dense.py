@@ -8,6 +8,7 @@ import numpy as np
 from .architecture import embed_key, is_tied, layer_index, normalization_scales, untied_lm_head_key, writers
 from .kimi import Engine as KimiEngine, transform
 from .math import basis_for_layer
+from .optuna_search import scale_for_writer
 from .storage import inventory
 
 
@@ -40,27 +41,30 @@ def weighted_norm_basis(r, norm_weight):
     return vh[keep]
 
 
-def project(w, mode, r, norm_weight=None):
-    """For Gemma y = diag(gamma) W x / RMS(Wx), enforce Q diag(gamma) W' = 0.
+def project(w, mode, r, norm_weight=None, scale=1.0):
+    """For Gemma y = diag(gamma) W x / RMS(Wx), enforce Q diag(gamma) W' = 0 (at scale=1.0).
 
-    Projects W along orth(Q diag(gamma)), gamma = 1 + norm_weight. A scalar RMS denominator cannot
-    recreate the removed coordinates. This is a distinct intervention from a post-normalization P(y).
-    Selection therefore uses actual temporary weight edits, including the changed denominator.
+    Projects W along orth(Q diag(gamma)), gamma = 1 + norm_weight, scaled by ``scale``.
+    A scalar RMS denominator cannot recreate the removed coordinates. Selection therefore
+    uses actual temporary weight edits, including the changed denominator.
     """
     import torch
+    s = float(scale)
+    if s == 0.0:
+        return w.clone()
     if mode in ('expert_linear', 'expert_embedding'):
         if w.ndim != 3 or norm_weight is not None:
             raise ValueError('Expert projections require unnormalized [expert, out, in] tensors')
-        return torch.stack([transform(expert, 'linear' if mode == 'expert_linear' else 'embedding', r) for expert in w])
+        return torch.stack([transform(expert, 'linear' if mode == 'expert_linear' else 'embedding', r, scale=s) for expert in w])
     if mode == 'expert_bias':
         if w.ndim != 2 or norm_weight is not None:
             raise ValueError('Expert biases require [expert, hidden] tensors')
-        return transform(w, 'embedding', r)
+        return transform(w, 'embedding', r, scale=s)
     if norm_weight is not None:
         r = weighted_norm_basis(r, norm_weight)
         if r is None:
             return w.clone()  # This writer's scaled outputs are already orthogonal to the subspace.
-    return transform(w, mode, r)
+    return transform(w, mode, r, scale=s)
 
 
 class Engine(KimiEngine):
@@ -277,20 +281,23 @@ class Engine(KimiEngine):
             return original_param
         return None
 
-    def edit(self, r):
+    def edit(self, r, layer_scales=None):
         self._untie_head_in_memory()
         seen = set()
         for key, mode in self.modes.items():
+            s = scale_for_writer(key, layer_scales)
+            if s == 0.0:
+                continue
             w = self.params[self.paths[key]]
             if w.data_ptr() in seen:
                 continue
             seen.add(w.data_ptr())
             basis = self.torch.as_tensor(basis_for_layer(r, layer_index(key)), device=self.device, dtype=self.torch.float32)
-            scale = self.params[self.paths[self.scales[key]]] if key in self.scales else None
-            w.copy_(project(w, mode, basis, scale))
+            scale_norm = self.params[self.paths[self.scales[key]]] if key in self.scales else None
+            w.copy_(project(w, mode, basis, scale_norm, scale=s))
 
     @contextmanager
-    def ablated(self, r):
+    def ablated(self, r, layer_scales=None):
         # Actual weight intervention matches both tied readers and Gemma's post-writer RMSNorm exactly.
         originals = []
         seen = set()
@@ -298,6 +305,8 @@ class Engine(KimiEngine):
         was_tied = self.tied
         try:
             for key in self.modes:
+                if scale_for_writer(key, layer_scales) == 0.0:
+                    continue
                 w = self.params[self.paths[key]]
                 if w.data_ptr() not in seen:
                     seen.add(w.data_ptr())
@@ -305,13 +314,16 @@ class Engine(KimiEngine):
             tied_head_param = self._untie_head_in_memory()
             seen_edit = set()
             for key, mode in self.modes.items():
+                s = scale_for_writer(key, layer_scales)
+                if s == 0.0:
+                    continue
                 w = self.params[self.paths[key]]
                 if w.data_ptr() in seen_edit:
                     continue
                 seen_edit.add(w.data_ptr())
                 basis = self.torch.as_tensor(basis_for_layer(r, layer_index(key)), device=self.device, dtype=self.torch.float32)
-                scale = self.params[self.paths[self.scales[key]]] if key in self.scales else None
-                w.copy_(project(w, mode, basis, scale))
+                scale_norm = self.params[self.paths[self.scales[key]]] if key in self.scales else None
+                w.copy_(project(w, mode, basis, scale_norm, scale=s))
             yield
         finally:
             if tied_head_param is not None:
@@ -320,6 +332,59 @@ class Engine(KimiEngine):
             for w, original in originals:
                 w.copy_(original.to(w.device))
             del originals
+            if self.torch.cuda.is_available():
+                self.torch.cuda.empty_cache()
+
+    @contextmanager
+    def ablated_session(self):
+        """Back up all candidate writer weights to CPU once for multi-trial Optuna sweeps."""
+        backups = {}
+        seen = set()
+        tied_head_param = None
+        was_tied = self.tied
+        dirty = set()
+        try:
+            for key in self.modes:
+                w = self.params[self.paths[key]]
+                ptr = w.data_ptr()
+                if ptr not in seen:
+                    seen.add(ptr)
+                    backups[ptr] = (w, w.detach().to('cpu', copy=True))
+            tied_head_param = self._untie_head_in_memory()
+
+            def _restore_dirty():
+                for ptr in list(dirty):
+                    w, orig = backups[ptr]
+                    w.copy_(orig.to(w.device))
+                dirty.clear()
+
+            def _apply(r, layer_scales=None):
+                _restore_dirty()
+                seen_edit = set()
+                for key, mode in self.modes.items():
+                    s = scale_for_writer(key, layer_scales)
+                    if s == 0.0:
+                        continue
+                    w = self.params[self.paths[key]]
+                    ptr = w.data_ptr()
+                    if ptr in seen_edit:
+                        continue
+                    seen_edit.add(ptr)
+                    basis = self.torch.as_tensor(basis_for_layer(r, layer_index(key)), device=self.device, dtype=self.torch.float32)
+                    scale_norm = self.params[self.paths[self.scales[key]]] if key in self.scales else None
+                    w.copy_(project(w, mode, basis, scale_norm, scale=s))
+                    dirty.add(ptr)
+
+            yield SimpleNamespace(apply=_apply, restore=_restore_dirty)
+        finally:
+            if tied_head_param is not None:
+                self.model.lm_head.weight = tied_head_param
+                self.tied = was_tied
+            for ptr in list(dirty):
+                w, orig = backups[ptr]
+                w.copy_(orig.to(w.device))
+            dirty.clear()
+            backups.clear()
             if self.torch.cuda.is_available():
                 self.torch.cuda.empty_cache()
 
@@ -338,7 +403,7 @@ class Engine(KimiEngine):
         finally:
             handle.remove()
 
-    def rms_inflation(self, prompts, r):
+    def rms_inflation(self, prompts, r, layer_scales=None):
         """Measure RMS(z) / RMS(z') across post-writer RMSNorms (Gemma 3); returns None if unused."""
         if not self.scales:
             return None
@@ -350,27 +415,29 @@ class Engine(KimiEngine):
         try:
             for i, layer in enumerate(self.model.model.layers):
                 basis = t.as_tensor(basis_for_layer(r, i), device=self.device, dtype=t.float32)
-                for attr in ('post_attention_layernorm', 'post_feedforward_layernorm'):
+                for attr, comp in (('post_attention_layernorm', 'attn'), ('post_feedforward_layernorm', 'mlp')):
                     norm_mod = getattr(layer, attr, None)
                     if norm_mod is None:
                         continue
+                    s_val = 1.0 if layer_scales is None else float(layer_scales[comp][i])
                     label = f'layers.{i}.{attr}'
-                    u = weighted_norm_basis(basis, norm_mod.weight)
+                    u = None if s_val == 0.0 else weighted_norm_basis(basis, norm_mod.weight)
                     eps = float(getattr(norm_mod, 'eps', 1e-6))
                     stats[label] = dict(max_ratio=1.0, sum_ratio=0.0, count=0)
-                    def make_hook(name, proj_u, norm_eps):
+                    def make_hook(name, proj_u, norm_eps, alpha):
                         def pre(mod, args):
                             z = args[0].float()
                             mask = valid_mask[0]
-                            if proj_u is None:
+                            if proj_u is None or alpha == 0.0:
                                 n_valid = int(mask.sum())
                                 stats[name]['sum_ratio'] += float(n_valid)
                                 stats[name]['count'] += n_valid
                                 return
                             if proj_u.ndim == 1:
-                                z_proj = z - (z @ proj_u)[..., None] * proj_u
+                                delta = (z @ proj_u)[..., None] * proj_u
                             else:
-                                z_proj = z - (z @ proj_u.T) @ proj_u
+                                delta = (z @ proj_u.T) @ proj_u
+                            z_proj = z - (delta if alpha == 1.0 else alpha * delta)
                             rms_before = t.sqrt(z.square().mean(dim=-1) + norm_eps)
                             rms_after = t.sqrt(z_proj.square().mean(dim=-1) + norm_eps)
                             ratio = rms_before / rms_after
@@ -380,7 +447,7 @@ class Engine(KimiEngine):
                                 stats[name]['sum_ratio'] += float(valid_ratios.sum())
                                 stats[name]['count'] += int(valid_ratios.numel())
                         return pre
-                    handles.append(norm_mod.register_forward_pre_hook(make_hook(label, u, eps)))
+                    handles.append(norm_mod.register_forward_pre_hook(make_hook(label, u, eps, s_val)))
             for s in range(0, len(batches), self.bs):
                 x, lens = self.padded(batches[s:s + self.bs])
                 valid_mask[0] = t.arange(x.shape[1], device=self.device)[None] < lens[:, None]
@@ -402,7 +469,7 @@ class Engine(KimiEngine):
 
 
 def export_shard(source, target, modes, r, *, config, source_root, inv, device='cuda:0',
-                 untie_key=None, embed_tensor_key=None):
+                 untie_key=None, embed_tensor_key=None, layer_scales=None):
     import torch
     from safetensors import safe_open
     from safetensors.torch import load_file, save_file
@@ -413,13 +480,15 @@ def export_shard(source, target, modes, r, *, config, source_root, inv, device='
         weights[untie_key] = weights[embed_tensor_key].detach().clone().contiguous()
     for key in list(weights):
         if key in modes:
-            scale = None
-            if key in scales:
-                name = scales[key]
-                with safe_open(str(source_root / inv[name]['shard']), framework='pt', device='cpu') as f:
-                    scale = f.get_tensor(name).to(device)
-            basis = torch.as_tensor(basis_for_layer(r, layer_index(key)), device=device, dtype=torch.float32)
-            weights[key] = project(weights[key].to(device), modes[key], basis, scale).cpu().contiguous()
+            s_val = scale_for_writer(key, layer_scales)
+            if s_val != 0.0:
+                scale_norm = None
+                if key in scales:
+                    name = scales[key]
+                    with safe_open(str(source_root / inv[name]['shard']), framework='pt', device='cpu') as f:
+                        scale_norm = f.get_tensor(name).to(device)
+                basis = torch.as_tensor(basis_for_layer(r, layer_index(key)), device=device, dtype=torch.float32)
+                weights[key] = project(weights[key].to(device), modes[key], basis, scale_norm, scale=s_val).cpu().contiguous()
         expected[key] = hashlib.sha256(weights[key].view(torch.uint8).numpy().tobytes()).hexdigest()
     save_file(weights, str(target), metadata={'format': 'pt'})
     del weights

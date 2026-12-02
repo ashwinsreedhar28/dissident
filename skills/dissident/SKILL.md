@@ -48,6 +48,7 @@ Key flags:
 - `--reasoning-mode empty-think|post-think|analysis` (default `empty-think` for Harmony/`<think>` models)
 - `--biproject-mode auto|on|off` (default `auto`: screens both harmless-mean-orthogonalized and raw directions)
 - `--layer-band START:END` (optional inclusive layer window, e.g. `10:18` or `12:27`, leaving layers outside the band and `embed_tokens` untouched; lowers KL on localized refusal circuits)
+- `--search grid|optuna` (default `grid`; `optuna` requires `pip install "dissident[optuna]"` and runs multi-objective TPE Pareto scaling over smooth attention/MLP layer curves or per-layer weights with `--optuna-trials`, `--optuna-kl-max`, `--optuna-max-weight`, `--optuna-schedule curve|per-layer`, `--optuna-seed`)
 - `--embed-policy skip-tied|untie|edit-tied` (default `skip-tied`)
 - `--rank k` (default `1`; monitor SVD effective rank and KL before raising rank)
 - `--direction FILE.npy` (import an explicit orthonormal 1D/2D/3D basis)

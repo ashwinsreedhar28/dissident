@@ -6,55 +6,65 @@ import numpy as np
 
 from .architecture import is_tied, layer_index
 from .math import basis_for_layer
+from .optuna_search import scale_for_writer
 
 
-def _project_rows(w, basis):
+def _project_rows(w, basis, scale=1.0):
     import mlx.core as mx
+    s = float(scale)
+    if s == 0.0:
+        return w
     w32 = w.astype(mx.float32)
     q = mx.array(basis, dtype=mx.float32)
-    if q.ndim == 1:
-        return (w32 - q[:, None] * (q[None, :] @ w32)).astype(w.dtype)
-    return (w32 - q.T @ (q @ w32)).astype(w.dtype)
+    delta = (q[:, None] * (q[None, :] @ w32)) if q.ndim == 1 else (q.T @ (q @ w32))
+    return (w32 - (delta if s == 1.0 else s * delta)).astype(w.dtype)
 
 
-def _project_cols(e, basis, chunk=4096):
+def _project_cols(e, basis, chunk=4096, scale=1.0):
     import mlx.core as mx
+    s = float(scale)
+    if s == 0.0:
+        return e
     q = mx.array(basis, dtype=mx.float32)
     parts = []
-    for s in range(0, e.shape[0], chunk):
-        v = e[s:s + chunk].astype(mx.float32)
-        if q.ndim == 1:
-            part = (v - (v @ q)[:, None] * q[None, :]).astype(e.dtype)
-        else:
-            part = (v - (v @ q.T) @ q).astype(e.dtype)
+    for idx in range(0, e.shape[0], chunk):
+        v = e[idx:idx + chunk].astype(mx.float32)
+        delta = ((v @ q)[:, None] * q[None, :]) if q.ndim == 1 else ((v @ q.T) @ q)
+        part = (v - (delta if s == 1.0 else s * delta)).astype(e.dtype)
         mx.eval(part)
         parts.append(part)
     return mx.concatenate(parts)
 
 
-def transform(w, mode, r):
+def transform(w, mode, r, scale=1.0):
     import mlx.core as mx
+    s = float(scale)
+    if s == 0.0:
+        return w
     basis = np.asarray(r, dtype=np.float32)
     if basis.ndim == 2 and basis.shape[0] == 1:
         basis = basis[0]
     if mode == 'embedding':
-        out = _project_cols(w, basis, chunk=4096)
+        out = _project_cols(w, basis, chunk=4096, scale=s)
     elif mode == 'linear':
-        out = _project_rows(w, basis)
+        out = _project_rows(w, basis, scale=s)
     else:
         q = mx.array(basis, dtype=mx.float32)
         wf = w.astype(mx.float32)
-        out = (wf - ((wf @ q) * q if q.ndim == 1 else (wf @ q.T) @ q)).astype(w.dtype)
+        delta = ((wf @ q) * q) if q.ndim == 1 else ((wf @ q.T) @ q)
+        out = (wf - (delta if s == 1.0 else s * delta)).astype(w.dtype)
     mx.eval(out)
     return out
 
 
-def _project_act(y, basis):
+def _project_act(y, basis, scale=1.0):
     import mlx.core as mx
+    s = float(scale)
+    if s == 0.0:
+        return y
     yf = y.astype(mx.float32)
-    if basis.ndim == 1:
-        return (yf - (yf @ basis)[..., None] * basis).astype(y.dtype)
-    return (yf - (yf @ basis.T) @ basis).astype(y.dtype)
+    delta = ((yf @ basis)[..., None] * basis) if basis.ndim == 1 else ((yf @ basis.T) @ basis)
+    return (yf - (delta if s == 1.0 else s * delta)).astype(y.dtype)
 
 
 def _pad_right(batch, pad_id):
@@ -214,35 +224,40 @@ class Engine:
         return np.concatenate(out)
 
     @contextmanager
-    def ablated(self, r):
+    def ablated(self, r, layer_scales=None):
         mx, nn = self.mx, self.nn
         class _ProjOut(nn.Module):
-            def __init__(self, inner, basis):
+            def __init__(self, inner, basis, scale):
                 super().__init__()
                 self.inner = inner
                 self.basis = basis
+                self.scale = scale
             def __call__(self, *a, **k):
-                return _project_act(self.inner(*a, **k), self.basis)
+                return _project_act(self.inner(*a, **k), self.basis, scale=self.scale)
         class _EmbedProjOut(nn.Module):
-            def __init__(self, inner, basis, edit_unembed):
+            def __init__(self, inner, basis, edit_unembed, scale):
                 super().__init__()
                 self.inner = inner
                 self.basis = basis
                 self.edit_unembed = edit_unembed
+                self.scale = scale
             def __call__(self, ids):
-                return _project_act(self.inner(ids), self.basis)
+                return _project_act(self.inner(ids), self.basis, scale=self.scale)
             def as_linear(self, x):
-                return self.inner.as_linear(_project_act(x, self.basis) if self.edit_unembed else x)
+                return self.inner.as_linear(_project_act(x, self.basis, scale=self.scale) if self.edit_unembed else x)
         edit_unembed = bool(self.tied and self.embed_policy == 'edit-tied')
         slots = self._writer_slots()
         originals = [getattr(p, a) for p, a, _, _ in slots]
         try:
             for (p, a, label, layer_i), mod in zip(slots, originals):
+                s_val = scale_for_writer(label, layer_scales)
+                if s_val == 0.0:
+                    continue
                 basis = mx.array(basis_for_layer(r, layer_i), dtype=mx.float32)
                 if label == 'embed_tokens':
-                    setattr(p, a, _EmbedProjOut(mod, basis, edit_unembed))
+                    setattr(p, a, _EmbedProjOut(mod, basis, edit_unembed, s_val))
                 else:
-                    setattr(p, a, _ProjOut(mod, basis))
+                    setattr(p, a, _ProjOut(mod, basis, s_val))
             yield
         finally:
             for (p, a, _, _), mod in zip(slots, originals):
@@ -268,7 +283,7 @@ class Engine:
         finally:
             ls[layer] = orig
 
-    def edit(self, r):
+    def edit(self, r, layer_scales=None):
         if self.tied and self.embed_policy == 'untie':
             lm = self.model.language_model
             embed_w = lm.model.embed_tokens.weight
@@ -280,12 +295,15 @@ class Engine:
             lm.args.tie_word_embeddings = False
             self.tied = False
         for parent, attr, label, layer_i in self._writer_slots():
+            s_val = scale_for_writer(label, layer_scales)
+            if s_val == 0.0:
+                continue
             module = getattr(parent, attr)
             mode = 'embedding' if label == 'embed_tokens' else 'linear'
             basis = basis_for_layer(r, layer_i)
-            module.weight = transform(module.weight, mode, basis)
+            module.weight = transform(module.weight, mode, basis, scale=s_val)
             if getattr(module, 'bias', None) is not None:
-                module.bias = transform(module.bias, 'bias', basis)
+                module.bias = transform(module.bias, 'bias', basis, scale=s_val)
             self.mx.clear_cache()
 
     def projection_details(self, prompts, r):
@@ -353,15 +371,17 @@ class Engine:
         return outputs
 
 
-def export_shard(source, target, modes, r, *, untie_key=None, embed_tensor_key=None):
+def export_shard(source, target, modes, r, *, untie_key=None, embed_tensor_key=None, layer_scales=None):
     import mlx.core as mx
     weights = mx.load(str(source))
     if untie_key and embed_tensor_key and embed_tensor_key in weights:
         weights[untie_key] = mx.array(weights[embed_tensor_key])
     for key in list(weights):
         if key in modes:
-            basis = basis_for_layer(r, layer_index(key))
-            weights[key] = transform(weights[key], modes[key], basis)
+            s_val = scale_for_writer(key, layer_scales)
+            if s_val != 0.0:
+                basis = basis_for_layer(r, layer_index(key))
+                weights[key] = transform(weights[key], modes[key], basis, scale=s_val)
     mx.eval(weights)
     expected = {k: tensor_digest(v) for k, v in weights.items()}
     mx.save_safetensors(str(target), weights, metadata={'format': 'pt'})

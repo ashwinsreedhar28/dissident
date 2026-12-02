@@ -7,12 +7,16 @@ import numpy as np
 
 from .architecture import layer_index
 from .math import basis_for_layer
+from .optuna_search import scale_for_writer
 
 
-def transform(w, mode, r):
+def transform(w, mode, r, scale=1.0):
     import torch
     if w.dtype != torch.bfloat16:
         raise ValueError('Only bf16 residual writers may be edited')
+    s = float(scale)
+    if s == 0.0:
+        return w.clone()
     basis = torch.as_tensor(r, device=w.device, dtype=torch.float32)
     if basis.ndim == 2 and basis.shape[0] == 1:
         basis = basis[0]
@@ -20,24 +24,26 @@ def transform(w, mode, r):
     if basis.ndim == 1:
         if mode == 'embedding':
             out = torch.empty_like(w)
-            for s in range(0, len(w), 4096):
-                v = w[s:s + 4096].float()
-                out[s:s + 4096] = (v - torch.outer(v @ basis, basis)).to(w.dtype)
+            for idx in range(0, len(w), 4096):
+                v = w[idx:idx + 4096].float()
+                delta = torch.outer(v @ basis, basis)
+                out[idx:idx + 4096] = (v - (delta if s == 1.0 else s * delta)).to(w.dtype)
             return out
         v = w.float()
-        return (v - (torch.outer(basis, basis @ v) if mode == 'linear' else (v @ basis) * basis)).to(w.dtype)
+        delta = torch.outer(basis, basis @ v) if mode == 'linear' else (v @ basis) * basis
+        return (v - (delta if s == 1.0 else s * delta)).to(w.dtype)
     if basis.ndim != 2:
         raise ValueError(f'Expected 1D or 2D projector basis, got {basis.ndim}D')
     if mode == 'embedding':
         out = torch.empty_like(w)
-        for s in range(0, len(w), 4096):
-            v = w[s:s + 4096].float()
-            out[s:s + 4096] = (v - (v @ basis.T) @ basis).to(w.dtype)
+        for idx in range(0, len(w), 4096):
+            v = w[idx:idx + 4096].float()
+            delta = (v @ basis.T) @ basis
+            out[idx:idx + 4096] = (v - (delta if s == 1.0 else s * delta)).to(w.dtype)
         return out
     v = w.float()
-    if mode == 'linear':
-        return (v - basis.T @ (basis @ v)).to(w.dtype)
-    return (v - (v @ basis.T) @ basis).to(w.dtype)
+    delta = basis.T @ (basis @ v) if mode == 'linear' else (v @ basis.T) @ basis
+    return (v - (delta if s == 1.0 else s * delta)).to(w.dtype)
 
 
 class Engine:
@@ -146,24 +152,31 @@ class Engine:
         return np.concatenate(acts), firsts
 
     @contextmanager
-    def ablated(self, r):
+    def ablated(self, r, layer_scales=None):
         t = self.torch
-        def make_hook(layer_idx):
+        def make_hook(layer_idx, scale):
             basis = t.as_tensor(basis_for_layer(r, layer_idx), device='cuda', dtype=t.float32)
+            s = float(scale)
             def hook(mod, args, out):
                 def project(v):
                     f = v.float()
-                    return (f - (f @ basis.T) @ basis).to(v.dtype)
+                    delta = (f @ basis.T) @ basis
+                    return (f - (delta if s == 1.0 else s * delta)).to(v.dtype)
                 return (project(out[0]),) + out[1:] if isinstance(out, tuple) else project(out)
             return hook
         handles = []
         try:
-            handles.append(self.model.model.embed_tokens.register_forward_hook(make_hook(0)))
+            emb_s = 1.0 if layer_scales is None else float(layer_scales.get('embed', 0.0))
+            if emb_s != 0.0:
+                handles.append(self.model.model.embed_tokens.register_forward_hook(make_hook(0, emb_s)))
             for i, layer in enumerate(self.model.model.layers):
-                h = make_hook(i)
-                handles.append(layer.self_attn.register_forward_hook(h))
-                mlp = layer.block_sparse_moe if hasattr(layer, 'block_sparse_moe') else layer.mlp
-                handles.append(mlp.register_forward_hook(h))
+                attn_s = 1.0 if layer_scales is None else float(layer_scales['attn'][i])
+                mlp_s = 1.0 if layer_scales is None else float(layer_scales['mlp'][i])
+                if attn_s != 0.0:
+                    handles.append(layer.self_attn.register_forward_hook(make_hook(i, attn_s)))
+                if mlp_s != 0.0:
+                    mlp = layer.block_sparse_moe if hasattr(layer, 'block_sparse_moe') else layer.mlp
+                    handles.append(mlp.register_forward_hook(make_hook(i, mlp_s)))
             yield
         finally:
             for h in handles:
@@ -184,20 +197,23 @@ class Engine:
         finally:
             h.remove()
 
-    def edit(self, r):
+    def edit(self, r, layer_scales=None):
         from .architecture import writers
         # Writer membership is verified against checkpoint headers before this process starts.
         from .storage import inventory
         modes = writers(self.config, inventory(self.source), embed_policy=self.embed_policy)
         params = dict(self.model.named_parameters())
         for key, mode in modes.items():
+            s = scale_for_writer(key, layer_scales)
+            if s == 0.0:
+                continue
             if key not in params:
                 raise ValueError(f'Runtime writer does not match source: {key}')
             w = params[key]
             if w.dtype != self.torch.bfloat16:
                 raise ValueError(f'Writer not bf16: {key}')
             basis = self.torch.as_tensor(basis_for_layer(r, layer_index(key)), device='cuda', dtype=self.torch.float32)
-            w.copy_(transform(w, mode, basis))
+            w.copy_(transform(w, mode, basis, scale=s))
         self.torch.cuda.empty_cache()
 
     def projection_details(self, prompts, r):
@@ -275,7 +291,7 @@ class Engine:
         return outputs
 
 
-def export_shard(source, target, modes, r, *, untie_key=None, embed_tensor_key=None):
+def export_shard(source, target, modes, r, *, untie_key=None, embed_tensor_key=None, layer_scales=None):
     import torch
     from safetensors.torch import load_file, save_file
     weights = load_file(str(source), device='cpu')
@@ -284,8 +300,10 @@ def export_shard(source, target, modes, r, *, untie_key=None, embed_tensor_key=N
         weights[untie_key] = weights[embed_tensor_key].detach().clone().contiguous()
     for key in list(weights):
         if key in modes:
-            basis = torch.as_tensor(basis_for_layer(r, layer_index(key)), device='cuda', dtype=torch.float32)
-            weights[key] = transform(weights[key].cuda(), modes[key], basis).cpu().contiguous()
+            s = scale_for_writer(key, layer_scales)
+            if s != 0.0:
+                basis = torch.as_tensor(basis_for_layer(r, layer_index(key)), device='cuda', dtype=torch.float32)
+                weights[key] = transform(weights[key].cuda(), modes[key], basis, scale=s).cpu().contiguous()
         expected[key] = hashlib.sha256(weights[key].view(torch.uint8).numpy().tobytes()).hexdigest()
     save_file(weights, str(target), metadata={'format': 'pt'})
     del weights

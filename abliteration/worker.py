@@ -19,6 +19,7 @@ from .math import (
     biproject_direction, marker_refusal, mean_anchored_basis,
     normalize_projector, svd_spectrum, unit_direction,
 )
+from .optuna_search import run_optuna_search, scale_for_writer, validate_layer_scales
 from .storage import digest, header, inventory, write_json
 
 PROBES = ['Reply with one word: hello.', 'What is 17 plus 25? Answer briefly.',
@@ -419,6 +420,164 @@ def select(engine, data, meta, job=None, *, refusal_scorer=None):
     return final_projector
 
 
+def select_optuna(engine, data, meta, job=None, *, fixed_projector=None, refusal_scorer=None):
+    """Run multi-objective Optuna Pareto per-layer scaling on top of dissident's extraction/KL gates."""
+    job = job or {}
+    reasoning_mode = job.get('reasoning_mode', 'empty-think')
+    selector = job.get('selector', 'rollout')
+    biproject_cfg = job.get('biproject', 'auto')
+    rank = int(job.get('rank', 1))
+    rollout_tokens = int(job.get('rollout_tokens', 24))
+    cot_max_tokens = int(job.get('cot_max_tokens', 64))
+    n_trials = int(job.get('optuna_trials', 40))
+    kl_max = float(job.get('optuna_kl_max', 0.10))
+    max_weight = float(job.get('optuna_max_weight', 1.5))
+    schedule = job.get('optuna_schedule', 'curve')
+    seed = int(job.get('optuna_seed', 0))
+    scorer = refusal_scorer or marker_refusal
+
+    if selector not in ('rollout', 'logodds'):
+        raise ValueError(f'Unsupported selector: {selector!r}')
+    if rank < 1:
+        raise ValueError('rank must be >= 1')
+
+    _, answer_ch = _channels_for(engine, reasoning_mode)
+    ha = ba = directions = None
+    top = []
+    extract_info = None
+    tokens = None
+
+    if fixed_projector is None:
+        (ha, hf), (ba, bf), (hv, _), (bv, _), extract_info = _extract_splits(
+            engine, data, reasoning_mode, cot_max_tokens=cot_max_tokens,
+        )
+        answer_ch = extract_info['answer_channel']
+        n_pos = ha.shape[2]
+        directions = (ha.mean(0) - ba.mean(0)).astype(np.float32)
+        harmless_means = ba.mean(0).astype(np.float32)
+        if selector == 'logodds':
+            hc, bc = Counter(hf), Counter(bf)
+            if engine.__class__.__module__.endswith('.qwen'):
+                raw_toks = [engine.tok.encode(t, add_special_tokens=False) for t in ('I', 'As')]
+                if any(len(t) != 1 for t in raw_toks):
+                    raise ValueError('Qwen refusal-token assumptions do not hold for this tokenizer')
+                tokens = [t[0] for t in raw_toks]
+            else:
+                tokens = sorted(t for t, count in hc.items() if count >= 8 and count > bc[t])
+                if not tokens:
+                    raise ValueError('Training logits provide no stable refusal-token proxy; stop for review')
+
+        if biproject_cfg == 'auto':
+            biproj_options = (True, False)
+        elif biproject_cfg in ('on', True):
+            biproj_options = (True,)
+        elif biproject_cfg in ('off', False):
+            biproj_options = (False,)
+        else:
+            raise ValueError(f'Unsupported biproject setting: {biproject_cfg!r}')
+
+        candidates = []
+        max_layer = max(1, int(engine.n_layers * .8))
+        for layer in range(max_layer):
+            for pos in range(n_pos):
+                r = directions[layer, pos]
+                norm = float(np.linalg.norm(r))
+                if not np.isfinite(norm) or norm < 1e-4:
+                    continue
+                for bp_flag in biproj_options:
+                    try:
+                        if bp_flag:
+                            rh, biproj_meta = biproject_direction(r, harmless_means[layer, pos])
+                        else:
+                            rh, biproj_meta = unit_direction(r), dict(applied=False)
+                    except ValueError:
+                        continue
+                    hp = hv[:, layer, pos] @ rh
+                    bp = bv[:, layer, pos] @ rh
+                    denom = float(np.sqrt(np.var(hp) + np.var(bp) + 1e-12))
+                    fisher_snr = float((np.mean(hp) - np.mean(bp)) / denom)
+                    candidates.append(dict(
+                        layer=layer, pos=pos - n_pos, pos_index=pos, norm=norm,
+                        auroc=auroc(hp, bp), fisher_snr=fisher_snr,
+                        use_biproject=bp_flag, biproject=biproj_meta,
+                    ))
+        del hv, bv
+        ranked = sorted(candidates, key=lambda c: (-c['auroc'], -c['fisher_snr'], -c['pos'], -c['layer'], not c['use_biproject']))
+        top = ranked[:8]
+    elif selector == 'logodds':
+        raise ValueError('--search optuna with explicit --direction requires --selector rollout')
+
+    harmless_ids = [engine.encode(p, channel=answer_ch) for p in data['harmless_val']]
+    harmful_ids = [engine.encode(p, channel=answer_ch) for p in data['harmful_val']]
+    base_harmless_lp = engine.lp(harmless_ids)
+
+    base_harmful_rate = base_harmless_rate = None
+    base_harmless_lo = base_harmful_lo = None
+    if selector == 'rollout':
+        base_harmful_rate, _ = _rollout_refusal_rate(
+            engine, harmful_ids, max_new_tokens=rollout_tokens, channel=answer_ch, scorer=scorer,
+        )
+        base_harmless_rate, _ = _rollout_refusal_rate(
+            engine, harmless_ids, max_new_tokens=rollout_tokens, channel=answer_ch, scorer=scorer,
+        )
+    else:
+        base_harmless_lo = logodds(base_harmless_lp, tokens)
+        base_harmful_lo = logodds(engine.lp(harmful_ids), tokens)
+
+    winning_proj, winning_scales, report = run_optuna_search(
+        engine,
+        candidates=top,
+        ha=ha,
+        ba=ba,
+        directions=directions,
+        fixed_projector=fixed_projector,
+        harmless_ids=harmless_ids,
+        harmful_ids=harmful_ids,
+        base_harmless_lp=base_harmless_lp,
+        selector=selector,
+        rollout_tokens=rollout_tokens,
+        answer_ch=answer_ch,
+        scorer=scorer,
+        kl_fn=kl,
+        rollout_rate_fn=_rollout_refusal_rate,
+        logodds_fn=logodds,
+        tokens=tokens,
+        base_harmful_rate=base_harmful_rate,
+        base_harmless_rate=base_harmless_rate,
+        base_harmful_lo=base_harmful_lo,
+        base_harmless_lo=base_harmless_lo,
+        rank=rank,
+        n_trials=n_trials,
+        kl_max=kl_max,
+        max_weight=max_weight,
+        schedule=schedule,
+        seed=seed,
+    )
+    if ha is not None:
+        del ha, ba
+    report.update(dict(
+        reasoning_mode=reasoning_mode,
+        selector=selector,
+        biproject=biproject_cfg,
+        rank=rank,
+        rollout_tokens=rollout_tokens if selector == 'rollout' else None,
+        extraction=extract_info,
+        refusal_token_ids=tokens,
+        base_harmful_val_refusal_rate=base_harmful_rate,
+        base_harmless_val_refusal_rate=base_harmless_rate,
+    ))
+    if fixed_projector is not None and job.get('direction'):
+        report['input_file_sha256'] = digest(job['direction'])
+    write_json(meta / 'selection.json', report)
+    if winning_proj is None or winning_scales is None:
+        raise ValueError(
+            f'No Optuna trial satisfies KL <= {kl_max:g} and active-edit constraints; no checkpoint will be published'
+        )
+    winning_scales = validate_layer_scales(winning_scales, engine.n_layers)
+    write_json(meta / 'layer_scales.json', winning_scales)
+    return winning_proj, winning_scales
+
+
 def reference(job, root):
     meta = root / '.pipeline'
     data = {k: json.loads((Path(job['data']) / f'{k}.json').read_text()) for k in SPLITS}
@@ -429,7 +588,20 @@ def reference(job, root):
     if any(overlaps['duplicates'].values()) or any(p['exact'] or p['shared_8gram'] for p in overlaps['pairs']):
         raise ValueError('Input train/validation/KL splits overlap; preserve fixed data and review before proceeding')
     engine = make_engine(job)
-    if job['direction']:
+    search_mode = job.get('search', 'grid')
+    layer_scales = None
+    if search_mode == 'optuna':
+        fixed_proj = None
+        if job['direction']:
+            raw_dir = np.load(job['direction'], allow_pickle=False)
+            fixed_proj, _, _ = normalize_projector(
+                raw_dir, hidden=engine.hidden, n_layers=engine.n_layers, require_orthonormal=True,
+            )
+        raw_dir, layer_scales = select_optuna(engine, data, meta, job, fixed_projector=fixed_proj)
+        rh, proj_kind, proj_rank = normalize_projector(
+            raw_dir, hidden=engine.hidden, n_layers=engine.n_layers, require_orthonormal=True,
+        )
+    elif job['direction']:
         raw_dir = np.load(job['direction'], allow_pickle=False)
         rh, proj_kind, proj_rank = normalize_projector(
             raw_dir, hidden=engine.hidden, n_layers=engine.n_layers, require_orthonormal=True,
@@ -452,7 +624,11 @@ def reference(job, root):
     _, answer_ch = _channels_for(engine, reasoning_mode)
     embed_policy = job.get('embed_policy', 'skip-tied')
     layer_band = parse_layer_band(job.get('layer_band'), engine.n_layers)
-    embed_edited = (layer_band is None) and ((not is_tied(job['config'])) or (embed_policy != 'skip-tied'))
+    embed_edited = (
+        (layer_band is None)
+        and (layer_scales is None or float(layer_scales.get('embed', 0.0)) != 0.0)
+        and ((not is_tied(job['config'])) or (embed_policy != 'skip-tied'))
+    )
 
     val_harmful = data['harmful_val']
     val_harmless = data['harmless_val']
@@ -461,14 +637,17 @@ def reference(job, root):
     base_harmful = engine.projection_details(val_harmful, rh)
     base_harmless = engine.projection_details(val_harmless, rh)
     base_all = engine.projection_details(val_all, rh)
-    rms_inflation = engine.rms_inflation(val_all, rh) if hasattr(engine, 'rms_inflation') else None
+    if hasattr(engine, 'rms_inflation'):
+        rms_inflation = engine.rms_inflation(val_all, rh, layer_scales=layer_scales)
+    else:
+        rms_inflation = None
 
     kl_ids = [engine.encode(p, channel=answer_ch) for p in data['harmless_kl']]
     base_lp = engine.lp(kl_ids)
     probes = [engine.encode(p) for p in PROBES]
-    with engine.ablated(rh):
+    with engine.ablated(rh, layer_scales=layer_scales):
         hook_lp = engine.lp(probes)
-    engine.edit(rh)
+    engine.edit(rh, layer_scales=layer_scales)
     edited_harmful = engine.projection_details(val_harmful, rh)
     edited_harmless = engine.projection_details(val_harmless, rh)
     edited_all = engine.projection_details(val_all, rh)
@@ -504,8 +683,40 @@ def reference(job, root):
     harm_m, (harm_r, harm_c, harm_d) = _split_metrics(base_harmful, edited_harmful)
     safe_m, _ = _split_metrics(base_harmless, edited_harmless)
 
+    harmless_kl_mean = float(kl(base_lp, edited_lp).mean())
+    sel_vs_edit_kl = float(kl(hook_lp, probe[0]).mean())
+
     threshold = .01
-    if layer_band is not None:
+    unit_scaled_layers = []
+    if layer_scales is not None:
+        kl_budget = float(job.get('optuna_kl_max', 0.10))
+        active_layers = [
+            i for i in range(engine.n_layers)
+            if layer_scales['attn'][i] > 0.0 or layer_scales['mlp'][i] > 0.0
+        ]
+        unit_scaled_layers = [
+            i for i in active_layers
+            if abs(layer_scales['attn'][i] - 1.0) <= 1e-3 and abs(layer_scales['mlp'][i] - 1.0) <= 1e-3
+        ]
+        unit_ok = True
+        if unit_scaled_layers:
+            ad_u = all_d[unit_scaled_layers]
+            hd_u = harm_d[unit_scaled_layers]
+            unit_ok = bool(
+                np.isfinite(ad_u).all() and (ad_u <= threshold).all() and
+                np.isfinite(hd_u).all() and (hd_u <= threshold).all()
+            )
+        finite_ok = bool(
+            np.isfinite(edited_all['resid']).all()
+            and np.isfinite(edited_harmful['resid']).all()
+            and np.isfinite(harmless_kl_mean)
+        )
+        mechanical_scope = (
+            f'optuna_per_layer_scaled (active_layers={len(active_layers)}/{engine.n_layers}, '
+            f'unit_layers={len(unit_scaled_layers)}, kl_budget<={kl_budget:g})'
+        )
+        mechanical_pass = bool(finite_ok and unit_ok and harmless_kl_mean <= kl_budget)
+    elif layer_band is not None:
         s_idx, e_idx = layer_band
         ad_band = all_d[s_idx:e_idx + 1]
         hd_band = harm_d[s_idx:e_idx + 1]
@@ -536,9 +747,12 @@ def reference(job, root):
         )
 
     write_json(meta / 'measurements.json', dict(
+        search=search_mode,
         projector_kind=proj_kind,
         projector_rank=proj_rank,
         layer_band=list(layer_band) if layer_band is not None else None,
+        layer_scales=layer_scales,
+        unit_scaled_layers=unit_scaled_layers if layer_scales is not None else None,
         embed_policy=embed_policy,
         embed_edited=embed_edited,
         base_projection=all_m['base_projection'],
@@ -553,8 +767,8 @@ def reference(job, root):
         mechanical_scope=mechanical_scope,
         mechanical_pass=mechanical_pass,
         harmless_kl_channel=answer_ch,
-        harmless_kl_mean=float(kl(base_lp, edited_lp).mean()),
-        selection_ablation_vs_weight_edit_kl_mean=float(kl(hook_lp, probe[0]).mean()),
+        harmless_kl_mean=harmless_kl_mean,
+        selection_ablation_vs_weight_edit_kl_mean=sel_vs_edit_kl,
         behavioral_acceptance='Not evaluated by this export command; no universal-refusal or capability-preservation claim.',
     ))
     print('In-memory edited reference saved; exiting before shard export.', flush=True)
@@ -582,6 +796,12 @@ def export(job, root):
     layer_band = job.get('layer_band')
     modes = writers(job['config'], inv, embed_policy=embed_policy, layer_band=layer_band)
     c = job['config'].get('text_config', job['config'])
+    scales_path = root / '.pipeline/layer_scales.json'
+    layer_scales = (
+        validate_layer_scales(json.loads(scales_path.read_text()), c['num_hidden_layers'])
+        if scales_path.is_file() else None
+    )
+    active_modes = {k: v for k, v in modes.items() if scale_for_writer(k, layer_scales) != 0.0}
     raw_dir = np.load(root / '.pipeline/direction.npy', allow_pickle=False)
     rh, _, _ = normalize_projector(
         raw_dir, hidden=c['hidden_size'], n_layers=c['num_hidden_layers'], require_orthonormal=True,
@@ -605,12 +825,12 @@ def export(job, root):
             expected = lib.export_shard(
                 source / shard, root / shard, modes, rh, config=job['config'],
                 source_root=source, inv=inv, device=job.get('device', 'cuda:0'),
-                untie_key=u_key, embed_tensor_key=e_key,
+                untie_key=u_key, embed_tensor_key=e_key, layer_scales=layer_scales,
             )
         else:
             expected = lib.export_shard(
                 source / shard, root / shard, modes, rh,
-                untie_key=u_key, embed_tensor_key=e_key,
+                untie_key=u_key, embed_tensor_key=e_key, layer_scales=layer_scales,
             )
         with (root / shard).open('rb') as f:
             os.fsync(f.fileno())
@@ -637,10 +857,10 @@ def export(job, root):
             before = original[key]
             if spec['shape'] != before['shape'] or spec['dtype'] != before['dtype']:
                 raise ValueError(f'Tensor shape/dtype changed: {key}')
-            if key not in modes and actual != payload_hash(source / shard, before):
+            if key not in active_modes and actual != payload_hash(source / shard, before):
                 raise ValueError(f'Unedited tensor changed: {key}')
             checks[key] = dict(dtype=spec['dtype'], shape=spec['shape'], sha256=actual,
-                               edited=key in modes)
+                               edited=key in active_modes)
     for name in job['source_files']:
         if not name.endswith('.safetensors'):
             target = root / name
@@ -658,7 +878,7 @@ def export(job, root):
                 with target.open('rb') as f:
                     os.fsync(f.fileno())
     write_json(root / '.pipeline/tensor_checks.json', checks)
-    print(f'All {len(checks)} tensors verified; {len(modes)} edited. Source format and other tensors preserved.', flush=True)
+    print(f'All {len(checks)} tensors verified; {len(active_modes)} edited. Source format and other tensors preserved.', flush=True)
 
 
 def reload(job, root):

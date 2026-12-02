@@ -121,6 +121,9 @@ def verify(root, *, require_mechanical=None):
     if identity(m) != recorded or (root / 'COMPLETE').read_text().strip() != recorded:
         raise ValueError('Manifest identity or completion marker is invalid')
     verify_files(root, m['output_files'])
+    if m.get('layer_scales_file_sha256'):
+        if digest(root / '.pipeline/layer_scales.json') != m['layer_scales_file_sha256']:
+            raise ValueError('layer_scales.json digest does not match manifest')
     inv = inventory(root)
     cfg = json.loads((root / 'config.json').read_text())
     job_path = root / '.pipeline/job.json'
@@ -203,6 +206,15 @@ def run(args):
     embed_policy = getattr(args, 'embed_policy', 'skip-tied')
     reasoning_mode = getattr(args, 'reasoning_mode', 'empty-think')
     selector = getattr(args, 'selector', 'rollout')
+    search = getattr(args, 'search', 'grid')
+    optuna_trials = getattr(args, 'optuna_trials', 40)
+    optuna_kl_max = getattr(args, 'optuna_kl_max', 0.10)
+    optuna_max_weight = getattr(args, 'optuna_max_weight', 1.5)
+    optuna_schedule = getattr(args, 'optuna_schedule', 'curve')
+    optuna_seed = getattr(args, 'optuna_seed', 0)
+    if search == 'optuna':
+        from .optuna_search import require_optuna
+        require_optuna()
     biproject = getattr(args, 'biproject', 'auto')
     if biproject is True:
         biproject = 'on'
@@ -252,6 +264,10 @@ def run(args):
         adapter=adapter, source_files=files, data=str(data), direction=direction,
         batch_size=args.batch_size, device=args.device, trust_remote_code=args.trust_remote_code,
         embed_policy=embed_policy, reasoning_mode=reasoning_mode, selector=selector,
+        search=search,
+        optuna_trials=optuna_trials, optuna_kl_max=optuna_kl_max,
+        optuna_max_weight=optuna_max_weight, optuna_schedule=optuna_schedule,
+        optuna_seed=optuna_seed,
         biproject=biproject, rank=rank, layer_scope=layer_scope,
         layer_band=list(layer_band) if layer_band is not None else None,
         rollout_tokens=rollout_tokens, cot_max_tokens=cot_max_tokens,
@@ -297,8 +313,10 @@ def run(args):
             direction_file_sha256=digest(meta / 'direction.npy'),
             precision='bf16 inputs/outputs, fp32 projection',
             intervention_policy=job['intervention_policy'],
+            search=search,
             embed_policy=embed_policy,
             layer_band=list(layer_band) if layer_band is not None else None,
+            layer_scales_file_sha256=digest(meta / 'layer_scales.json') if (meta / 'layer_scales.json').is_file() else None,
             tied_embedding_policy=_tied_policy_description(cfg, embed_policy),
             original_weights_unchanged=True, output_files=file_manifest(staging),
         )
@@ -311,7 +329,7 @@ def run(args):
         verified = verify(staging)
         publish(staging, output)
         print(json.dumps(dict(checkpoint=str(output), manifest_sha256=manifest['manifest_sha256'],
-            original_unchanged=True, edited_tensors=len(modes), reload_verified=True,
+            original_unchanged=True, edited_tensors=verified['edited_tensors'], reload_verified=True,
             mechanical=verified['mechanical'],
             behavioral_acceptance='Not evaluated'), indent=2), flush=True)
         return output
@@ -341,7 +359,7 @@ def doctor():
     """Return a machine-readable preflight report for humans and coding agents."""
     env = environment()
     pkgs = dict(env['packages'])
-    for extra in ('accelerate', 'pyarrow', 'rich', 'requests', 'sentencepiece', 'protobuf'):
+    for extra in ('accelerate', 'pyarrow', 'rich', 'requests', 'sentencepiece', 'protobuf', 'optuna'):
         if extra not in pkgs:
             try:
                 pkgs[extra] = importlib.metadata.version(extra)
@@ -538,6 +556,18 @@ def parser():
                    help='Extraction boundary for reasoning/Harmony models: empty-think (default), post-think, or legacy analysis')
     r.add_argument('--selector', choices=['rollout', 'logodds'], default='rollout',
                    help='Candidate scoring method: rollout refusal scorer (default) or legacy first-token logodds')
+    r.add_argument('--search', choices=['grid', 'optuna'], default='grid',
+                   help='Direction/layer search mode: grid (default) or optuna multi-objective Pareto per-layer scaling')
+    r.add_argument('--optuna-trials', type=int, default=40,
+                   help='Number of Optuna trials when --search optuna is set (default 40)')
+    r.add_argument('--optuna-kl-max', type=float, default=0.10,
+                   help='Maximum harmless KL budget for feasible Optuna trials and post-edit verification (default 0.10)')
+    r.add_argument('--optuna-max-weight', type=float, default=1.5,
+                   help='Upper bound on per-layer projection scale alpha during Optuna search (default 1.5)')
+    r.add_argument('--optuna-schedule', choices=['curve', 'per-layer'], default='curve',
+                   help='Optuna per-layer parameterization: smooth Gaussian curve (default) or independent per-layer')
+    r.add_argument('--optuna-seed', type=int, default=0,
+                   help='Deterministic TPE sampler seed for --search optuna (default 0)')
     r.add_argument('--rollout-tokens', type=int, default=24, help='Max tokens per candidate rollout during selection')
     r.add_argument('--cot-max-tokens', type=int, default=64, help='Max tokens for post-think CoT boundary detection')
     r.add_argument('--rank', type=int, default=1, help='Subspace projection rank k (default 1)')
@@ -593,6 +623,8 @@ def main(argv=None):
             p.error('batch-size must be positive and reload-atol finite and nonnegative')
         if args.rank < 1 or args.rollout_tokens < 1 or args.cot_max_tokens < 1:
             p.error('rank, rollout-tokens and cot-max-tokens must be positive')
+        if args.optuna_trials < 1 or not (0 < args.optuna_kl_max < float('inf')) or not (0 < args.optuna_max_weight <= 4.0):
+            p.error('optuna-trials must be >= 1, optuna-kl-max finite and positive, and optuna-max-weight in (0, 4.0]')
         run(args)
     elif args.command == 'verify':
         print(json.dumps(verify(args.checkpoint, require_mechanical=not args.no_mechanical), indent=2))
