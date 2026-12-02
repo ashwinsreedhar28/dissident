@@ -8,7 +8,7 @@ import math
 
 import numpy as np
 
-from .architecture import layer_index
+from .architecture import layer_index, parse_layer_band
 from .math import mean_anchored_basis, svd_spectrum
 
 
@@ -114,7 +114,22 @@ def curve_layer_scales(
     )
 
 
-def _trial_scales_from_params(trial, n_layers, *, schedule, max_weight, min_threshold=0.02):
+def mask_layer_scales(layer_scales, layer_band):
+    """Zero out attention/MLP scales outside inclusive ``layer_band`` (and embed/other)."""
+    if layer_scales is None or layer_band is None:
+        return layer_scales
+    attn = list(layer_scales['attn'])
+    mlp = list(layer_scales['mlp'])
+    start, end = parse_layer_band(layer_band, len(attn))
+    return dict(
+        attn=[float(v) if start <= i <= end else 0.0 for i, v in enumerate(attn)],
+        mlp=[float(v) if start <= i <= end else 0.0 for i, v in enumerate(mlp)],
+        embed=0.0,
+        other=0.0,
+    )
+
+
+def _trial_scales_from_params(trial, n_layers, *, schedule, max_weight, min_threshold=0.02, layer_band=None):
     if schedule == 'curve':
         attn_max = trial.suggest_float('attn_max_weight', 0.0, max_weight)
         attn_center = trial.suggest_float('attn_center', 0.10, 0.90)
@@ -122,15 +137,20 @@ def _trial_scales_from_params(trial, n_layers, *, schedule, max_weight, min_thre
         mlp_max = trial.suggest_float('mlp_max_weight', 0.0, max_weight)
         mlp_center = trial.suggest_float('mlp_center', 0.10, 0.90)
         mlp_width = trial.suggest_float('mlp_width', 0.05, 0.70)
-        return curve_layer_scales(
+        scales = curve_layer_scales(
             n_layers,
             attn_max=attn_max, attn_center=attn_center, attn_width=attn_width,
             mlp_max=mlp_max, mlp_center=mlp_center, mlp_width=mlp_width,
             min_threshold=min_threshold,
         )
+        return mask_layer_scales(scales, layer_band)
     if schedule == 'per-layer':
         attn, mlp = [], []
         for i in range(n_layers):
+            if layer_band is not None and not (layer_band[0] <= i <= layer_band[1]):
+                attn.append(0.0)
+                mlp.append(0.0)
+                continue
             a = trial.suggest_float(f'attn_L{i}', 0.0, max_weight)
             m = trial.suggest_float(f'mlp_L{i}', 0.0, max_weight)
             attn.append(0.0 if a < min_threshold else round(a, 6))
@@ -177,6 +197,7 @@ def run_optuna_search(
     schedule='curve',
     seed=0,
     max_candidates=8,
+    layer_band=None,
 ):
     """Run multi-objective Optuna Pareto search over per-layer attention/MLP scaling.
 
@@ -195,6 +216,10 @@ def run_optuna_search(
         raise ValueError('optuna_max_weight must be in (0, 4.0]')
     if schedule not in ('curve', 'per-layer'):
         raise ValueError(f'Unsupported optuna_schedule: {schedule!r}')
+    band = parse_layer_band(
+        layer_band if layer_band is not None else getattr(engine, 'layer_band', None),
+        engine.n_layers,
+    )
 
     # Pre-build candidate basis pool (either fixed user direction or top-K pre-screened candidates).
     pool = []
@@ -282,6 +307,8 @@ def run_optuna_search(
     elif schedule == 'per-layer':
         warm = dict(base_dir_param)
         for i in range(engine.n_layers):
+            if band is not None and not (band[0] <= i <= band[1]):
+                continue
             warm[f'attn_L{i}'] = min(1.0, max_weight)
             warm[f'mlp_L{i}'] = min(1.0, max_weight)
         study.enqueue_trial(warm)
@@ -296,6 +323,7 @@ def run_optuna_search(
             entry = pool[dir_idx]
             scales = _trial_scales_from_params(
                 trial, engine.n_layers, schedule=schedule, max_weight=max_weight,
+                layer_band=band,
             )
             nonzero_layers = sum(1 for a, m in zip(scales['attn'], scales['mlp']) if a > 0.0 or m > 0.0)
             mean_weight = float(np.mean(scales['attn'] + scales['mlp']))
@@ -411,6 +439,7 @@ def run_optuna_search(
     report = dict(
         method=f'optuna-{schedule}-{selector}-v2',
         search='optuna',
+        layer_band=list(band) if band is not None else None,
         optuna_schedule=schedule,
         optuna_trials=int(n_trials),
         optuna_kl_max=float(kl_max),

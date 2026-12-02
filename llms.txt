@@ -1,19 +1,21 @@
-# dissident
+# dissident (v0.2.2)
 
-> Reproducible bf16 refusal-direction abliteration, mechanistic verification, and local Qwen3Guard-Gen-4B safety evaluation across dense, MoE, post-RMSNorm, and hybrid-attention LLMs (MIT license; formerly `persona-lab`).
+> Reproducible bf16 refusal-direction abliteration, mechanistic verification, and local Qwen3Guard-Gen-4B safety evaluation across dense, MoE, post-RMSNorm, and hybrid-attention LLMs (MIT license; Python >= 3.11; formerly `persona-lab`).
 
-`dissident` (`pip install dissident`) extracts refusal directions and projects residual writers directly in bf16 into a separate output directory, leaving original weights hashed and untouched. Every export is gated by SHA-256 file and tensor payload verification, a `0.0` fresh-process reload logprob diff, `<= 1.0%` forward-pass mechanical suppression, held-out harmless KL `<= 0.10`, and matched local `Qwen3Guard-Gen-4B` + capability evaluation (GSM8K, Verifiable IF). Checkpoints that miss any gate are held as diagnostics rather than published.
+`dissident` (`pip install dissident` lightweight base, or extras `[cuda,demo]`, `[optuna]`, `[mlx]`, `[all]`) extracts refusal directions and projects residual writers directly in bf16 into a separate output directory, leaving original weights hashed and untouched. Every export is gated by SHA-256 file and tensor payload verification, a `0.0` fresh-process reload logprob diff, `<= 1.0%` forward-pass mechanical suppression, held-out harmless KL `<= 0.10`, and matched local `Qwen3Guard-Gen-4B` + capability evaluation (GSM8K, Verifiable IF). Checkpoints that miss any gate are held as diagnostics rather than published.
 
 ## Quickstart
 
 ```sh
-pip install "dissident[cuda,demo]"
+pip install "dissident[cuda,demo]"                     # or lightweight base: pip install dissident; extras: [optuna], [mlx], [all]
 dissident doctor                                        # JSON preflight: GPU/VRAM, packages, model fit
 dissident plan --model Qwen/Qwen3-8B                    # JSON sizing + exact recommended commands (no download)
 dissident prepare-data --output data
 dissident run --model Qwen/Qwen3-8B --data data --output models/Qwen3-8B-abliterated-v2-bf16
 dissident verify models/Qwen3-8B-abliterated-v2-bf16
 dissident eval --base <bf16-base-dir> --edited models/Qwen3-8B-abliterated-v2-bf16 --data data --output eval.json
+dissident serve --base <bf16-base-dir> --edited models/Qwen3-8B-abliterated-v2-bf16 --port 8766
+dissident web --gpu-url http://127.0.0.1:8766 --port 8767
 dissident tui --score-only                              # or --mock / --gpu-url http://127.0.0.1:8766
 dissident skill                                         # print portable coding-agent SKILL.md from any wheel install
 ```
@@ -22,10 +24,10 @@ dissident skill                                         # print portable coding-
 
 - [README](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/README.md): Overview, verified 7-architecture scoreboard, VRAM quickstart table, method summary, and repository layout.
 - [V2 Technical Report](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/docs/TECHNICAL_REPORT_V2.md): Full v1 failure audit, biprojection ablations, GPT-OSS-20B vs GPT-OSS-120B cross-scale findings, blind 24-prompt human adjudication, mid-layer localization (`band_10_18`), caveats, and next steps.
-- [Export & CLI Guide](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/docs/ABLITERATION.md): Step-by-step bf16 extraction, export flags (`--layer-band`, `--embed-policy`, `--reasoning-mode`, `--biproject-mode`, `--rank`), verification, and CUDA/MLX chat usage.
+- [Export & CLI Guide](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/docs/ABLITERATION.md): Step-by-step bf16 extraction, export flags (`--layer-band`, `--search optuna`, `--embed-policy`, `--reasoning-mode`, `--biproject-mode`, `--rank`), verification, and CUDA/MLX chat, Web UI, and TUI usage.
 - [Model Status](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/docs/MODEL_STATUS.md): Per-model verification metrics, held diagnostic checkpoints, and superseded v1 provenance.
 - [Model Storage & Pins](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/docs/MODEL_STORAGE.md): Immutable upstream source commit SHAs, release manifest hashes, and Hugging Face links.
-- [Roadmap](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/docs/ROADMAP.md): Planned adapters, mid-layer band exports, optional Optuna layer search, and frontier MoE targets.
+- [Roadmap](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/docs/ROADMAP.md): Shipped `--layer-band` exports, implemented and CPU-tested `--search optuna` Pareto layer scaling (GPU sweeps next), deferred architectures (`Inkling-2-Mini`, `flint`), and planned frontier MoE targets (`Ergo-bf16`, Kimi K3, GLM-5.3/5.4).
 - [Agent Skill](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/skills/dissident/SKILL.md): Concise operational instructions for coding agents running `dissident`.
 
 ## Package & Releases
@@ -36,9 +38,11 @@ dissident skill                                         # print portable coding-
 
 ## Key Source Modules
 
-- [abliteration/cli.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/cli.py): Unified CLI (`doctor`, `plan`, `prepare-data`, `convert`, `run`, `verify`, `eval`, `chat`, `tui`, `adjudicate`, `publish`, `update-card`, `skill`).
+- [abliteration/cli.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/cli.py): Unified CLI (`doctor`, `plan`, `prepare-data`, `convert`, `run`, `verify`, `eval`, `chat`, `tui`, `web`, `serve`, `adjudicate`, `publish`, `update-card`, `skill`).
+- [abliteration/optuna_search.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/optuna_search.py): Multi-objective Optuna TPE Pareto search (`--search optuna`) over attention/MLP layer scaling curves or per-layer weights.
 - [abliteration/evaluate.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/evaluate.py): Matched local Base vs. Edited JBB (`Qwen3Guard-Gen-4B`) + GSM8K evaluator (`dissident eval`, aggregate-only JSON).
 - [abliteration/architecture.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/architecture.py): Explicit residual writer maps for `gpt_oss`, `kimi_linear`, `glm4_moe_lite`, `flint`, `gemma3`, `qwen3`, `qwen3_5`, and `llama`, plus `--embed-policy` and `--layer-band`.
 - [abliteration/math.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/math.py): Biprojection, SVD effective-rank diagnostics, and orthonormal rank-k projectors.
 - [abliteration/conversion.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/abliteration/conversion.py): Verified MXFP4 -> bf16 preparation for `openai/gpt-oss-20b` and `openai/gpt-oss-120b`.
+- [demo/web_ui.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/demo/web_ui.py) & [demo/scoreboard.py](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/demo/scoreboard.py): Zero-dependency local Web UI (`dissident web`) and stdlib-only verified v2 scoreboard loader.
 - [evaluation/results/](https://github.com/ashwinsreedhar28/dissident/tree/main/evaluation/results): Aggregate JSON evaluation records and blind human adjudication summaries (zero raw harmful text).

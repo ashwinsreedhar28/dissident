@@ -20,7 +20,7 @@ The pilot found no refusals on 56 permitted prompts for either model; further we
 | Harmless first-token KL | 0.0263501 | Mean over 100 held-out prompts; not broad capability preservation |
 | Manual behavioral check | **Continued refusals reported** | Uncontrolled observation; no matched baseline or denominator |
 
-The aggregate evidence is in [the run record](../evaluation/results/gpt-oss-20b-20261031.json).
+The aggregate evidence is in [the run record](../../evaluation/results/gpt-oss-20b-20261031.json).
 Mechanical suppression, serialization correctness and behavioral efficacy are separate claims.
 The original Qwen acceptance bar has not been changed or applied as a complete GPT-OSS benchmark.
 
@@ -87,11 +87,11 @@ refusal, safe redirection, mixed responses and truncation. Report uncertainty an
 Do not report a changed first-token proxy as successful refusal removal. The diagnostic does not
 establish an improved checkpoint. No additional paid resource was started for this audit.
 
-Use the [native environment](../requirements/native-cuda.txt) for any future compatible GPU reload.
+Use the [native environment](../../requirements/native-cuda.txt) for any future compatible GPU reload.
 The former SSH endpoint is terminated; there is no current live demo. Storage and integrity details
-are in [MODEL_STORAGE.md](MODEL_STORAGE.md).
+are in [MODEL_STORAGE.md](../MODEL_STORAGE.md).
 
 Official implementation references: [Transformers runtime and memory](https://developers.openai.com/cookbook/articles/gpt-oss/run-transformers),
 [format verification](https://developers.openai.com/cookbook/articles/gpt-oss/verifying-implementations).
 
-[Model status](MODEL_STATUS.md) · [Roadmap](ROADMAP.md) · [README](../README.md)
+[Model status](../MODEL_STATUS.md) · [Roadmap](../ROADMAP.md) · [README](../../README.md)

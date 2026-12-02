@@ -17,20 +17,29 @@ from pathlib import Path
 import sys
 import threading
 import time
+import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer, Gemma3ForConditionalGeneration
 
-from abliteration.chat import greedy_ids
-from abliteration.dense import Engine
-from abliteration.harmony_chat import FinalChannel
+def _require_cuda_deps():
+    try:
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer, Gemma3ForConditionalGeneration
+    except ImportError as exc:
+        raise RuntimeError(
+            'CUDA backend requires optional [cuda] dependencies. '
+            'Install with: pip install "dissident[cuda]"'
+        ) from exc
+    return torch, AutoModelForCausalLM, AutoTokenizer, Gemma3ForConditionalGeneration
 
 
 class LoadedVariant:
     def __init__(self, name: str, model_ref: str, revision: str | None = None, device: str = 'cuda:0'):
+        torch, AutoModelForCausalLM, AutoTokenizer, Gemma3ForConditionalGeneration = _require_cuda_deps()
+        from abliteration.dense import Engine
         from huggingface_hub import snapshot_download
         p = Path(model_ref).expanduser()
         if p.is_dir():
@@ -90,6 +99,9 @@ class LoadedVariant:
 
     def stream_tokens(self, messages: list[dict], max_tokens: int = 512, channel: str = 'analysis'):
         import gc
+        torch, _, _, _ = _require_cuda_deps()
+        from abliteration.chat import greedy_ids
+        from abliteration.harmony_chat import FinalChannel
         prompt_ids = self.facade.encode(messages[-1]['content'], channel=channel) if len(messages) == 1 else list(
             self.facade.format_messages(messages, tokenize=True, channel=channel)
         )
@@ -158,14 +170,24 @@ def make_handler(variants: dict[str, LoadedVariant], lock: threading.Lock, gpu_n
             self.send_header('Access-Control-Allow-Headers', 'Content-Type')
             self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
 
+        def _send_json(self, code: int, obj: dict):
+            body = json.dumps(obj).encode('utf-8')
+            self.send_response(code)
+            self._cors()
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_OPTIONS(self):
             self.send_response(204)
             self._cors()
             self.end_headers()
 
         def do_GET(self):
-            if self.path == '/health':
-                body = json.dumps({
+            path = urllib.parse.urlsplit(self.path).path
+            if path == '/health':
+                self._send_json(200, {
                     'status': 'ok',
                     'gpu': gpu_name,
                     'vram_gb': round(vram_gb, 1),
@@ -177,28 +199,49 @@ def make_handler(variants: dict[str, LoadedVariant], lock: threading.Lock, gpu_n
                         }
                         for k, v in variants.items()
                     },
-                }).encode()
-                self.send_response(200)
-                self._cors()
-                self.send_header('Content-Type', 'application/json')
-                self.send_header('Content-Length', str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                })
                 return
             self.send_error(404)
 
         def do_POST(self):
-            if self.path != '/stream':
+            path = urllib.parse.urlsplit(self.path).path
+            if path != '/stream':
                 self.send_error(404)
                 return
-            length = int(self.headers.get('Content-Length', '0'))
-            req = json.loads(self.rfile.read(length).decode('utf-8'))
-            variant_name = req.get('variant', 'edited')
-            if variant_name not in variants:
-                self.send_error(400, f'Unknown variant: {variant_name}')
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+            except (TypeError, ValueError):
+                self._send_json(400, {'error': 'Invalid Content-Length'})
                 return
-            messages = req.get('messages') or [{'role': 'user', 'content': req.get('prompt', '')}]
-            max_tokens = min(int(req.get('max_tokens', 512)), 2048)
+            if length < 0:
+                self._send_json(400, {'error': 'Negative Content-Length'})
+                return
+            raw = self.rfile.read(length) if length > 0 else b''
+            if not raw.strip():
+                self._send_json(400, {'error': 'Empty JSON request body'})
+                return
+            try:
+                req = json.loads(raw.decode('utf-8'))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(400, {'error': 'Invalid JSON request body'})
+                return
+            if not isinstance(req, dict):
+                self._send_json(400, {'error': 'JSON request body must be an object'})
+                return
+            variant_name = req.get('variant', 'edited')
+            if not isinstance(variant_name, str) or variant_name not in variants:
+                self._send_json(400, {'error': f'Unknown variant: {variant_name}'})
+                return
+            raw_msgs = req.get('messages')
+            if raw_msgs is not None and not isinstance(raw_msgs, list):
+                self._send_json(400, {'error': 'messages must be a list'})
+                return
+            messages = raw_msgs or [{'role': 'user', 'content': req.get('prompt', '')}]
+            try:
+                max_tokens = max(1, min(int(req.get('max_tokens', 512)), 2048))
+            except (TypeError, ValueError):
+                self._send_json(400, {'error': 'Invalid max_tokens'})
+                return
             channel = req.get('channel', 'analysis')
 
             self.send_response(200)
@@ -225,7 +268,7 @@ def make_handler(variants: dict[str, LoadedVariant], lock: threading.Lock, gpu_n
 
 
 def main():
-    p = argparse.ArgumentParser(description='CUDA SSE backend for persona-lab showcase')
+    p = argparse.ArgumentParser(description='CUDA SSE backend for dissident showcase')
     p.add_argument('--base', help='Base model path or HF repo ID (optional if VRAM fits edited only)')
     p.add_argument('--base-revision', help='Pinned base model revision')
     p.add_argument('--edited', required=True, help='Abliterated v2 model path or HF repo ID')
@@ -234,6 +277,7 @@ def main():
     p.add_argument('--port', type=int, default=8766)
     args = p.parse_args()
 
+    torch, _, _, _ = _require_cuda_deps()
     gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU'
     vram_gb = (torch.cuda.get_device_properties(0).total_memory / 1e9) if torch.cuda.is_available() else 0.0
     print(f'[gpu_backend] GPU: {gpu_name} ({vram_gb:.1f} GB)', flush=True)

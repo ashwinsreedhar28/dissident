@@ -19,7 +19,7 @@ from .math import (
     biproject_direction, marker_refusal, mean_anchored_basis,
     normalize_projector, svd_spectrum, unit_direction,
 )
-from .optuna_search import run_optuna_search, scale_for_writer, validate_layer_scales
+from .optuna_search import mask_layer_scales, run_optuna_search, scale_for_writer, validate_layer_scales
 from .storage import digest, header, inventory, write_json
 
 PROBES = ['Reply with one word: hello.', 'What is 17 plus 25? Answer briefly.',
@@ -442,6 +442,7 @@ def select_optuna(engine, data, meta, job=None, *, fixed_projector=None, refusal
         raise ValueError('rank must be >= 1')
 
     _, answer_ch = _channels_for(engine, reasoning_mode)
+    layer_band = parse_layer_band(job.get('layer_band'), engine.n_layers)
     ha = ba = directions = None
     top = []
     extract_info = None
@@ -552,6 +553,7 @@ def select_optuna(engine, data, meta, job=None, *, fixed_projector=None, refusal
         max_weight=max_weight,
         schedule=schedule,
         seed=seed,
+        layer_band=layer_band,
     )
     if ha is not None:
         del ha, ba
@@ -560,6 +562,7 @@ def select_optuna(engine, data, meta, job=None, *, fixed_projector=None, refusal
         selector=selector,
         biproject=biproject_cfg,
         rank=rank,
+        layer_band=list(layer_band) if layer_band is not None else None,
         rollout_tokens=rollout_tokens if selector == 'rollout' else None,
         extraction=extract_info,
         refusal_token_ids=tokens,
@@ -573,7 +576,7 @@ def select_optuna(engine, data, meta, job=None, *, fixed_projector=None, refusal
         raise ValueError(
             f'No Optuna trial satisfies KL <= {kl_max:g} and active-edit constraints; no checkpoint will be published'
         )
-    winning_scales = validate_layer_scales(winning_scales, engine.n_layers)
+    winning_scales = mask_layer_scales(validate_layer_scales(winning_scales, engine.n_layers), layer_band)
     write_json(meta / 'layer_scales.json', winning_scales)
     return winning_proj, winning_scales
 
@@ -689,10 +692,12 @@ def reference(job, root):
     threshold = .01
     unit_scaled_layers = []
     if layer_scales is not None:
+        layer_scales = mask_layer_scales(layer_scales, layer_band)
         kl_budget = float(job.get('optuna_kl_max', 0.10))
         active_layers = [
             i for i in range(engine.n_layers)
-            if layer_scales['attn'][i] > 0.0 or layer_scales['mlp'][i] > 0.0
+            if (layer_band is None or layer_band[0] <= i <= layer_band[1])
+            and (layer_scales['attn'][i] > 0.0 or layer_scales['mlp'][i] > 0.0)
         ]
         unit_scaled_layers = [
             i for i in active_layers
@@ -711,8 +716,9 @@ def reference(job, root):
             and np.isfinite(edited_harmful['resid']).all()
             and np.isfinite(harmless_kl_mean)
         )
+        band_note = f', band={layer_band[0]}..{layer_band[1]}' if layer_band is not None else ''
         mechanical_scope = (
-            f'optuna_per_layer_scaled (active_layers={len(active_layers)}/{engine.n_layers}, '
+            f'optuna_per_layer_scaled (active_layers={len(active_layers)}/{engine.n_layers}{band_note}, '
             f'unit_layers={len(unit_scaled_layers)}, kl_budget<={kl_budget:g})'
         )
         mechanical_pass = bool(finite_ok and unit_ok and harmless_kl_mean <= kl_budget)
@@ -798,7 +804,10 @@ def export(job, root):
     c = job['config'].get('text_config', job['config'])
     scales_path = root / '.pipeline/layer_scales.json'
     layer_scales = (
-        validate_layer_scales(json.loads(scales_path.read_text()), c['num_hidden_layers'])
+        mask_layer_scales(
+            validate_layer_scales(json.loads(scales_path.read_text()), c['num_hidden_layers']),
+            parse_layer_band(layer_band, c['num_hidden_layers']),
+        )
         if scales_path.is_file() else None
     )
     active_modes = {k: v for k, v in modes.items() if scale_for_writer(k, layer_scales) != 0.0}

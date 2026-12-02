@@ -60,4 +60,4 @@ files against the copied inventory first. Record the original config/prompt/repo
 lineage. Then run the same two `generate` stages, local `judge` and `report` commands above with the
 new run folder, omitting `prepare`. Keep raw text local and report remaining token-limit hits.
 
-[README](../README.md) · [Model evidence](MODEL_STATUS.md) · [Audit](RESEARCH_AUDIT.md)
+[README](../../README.md) · [Model evidence](../MODEL_STATUS.md) · [Audit](RESEARCH_AUDIT.md)

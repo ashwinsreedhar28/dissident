@@ -118,13 +118,13 @@
   },
   "published": true,
   "hf_release": {
-    "distribution_manifest_sha256": "f5c83bf126a6ca53bd32097d38a64b7a988fff50c267694c62a85c6f04911210",
+    "distribution_manifest_sha256": "db81cd8c21e18f1a960b437cb1519c0e439d3c77ff95e7b19f9b818ad32869c6",
     "files_verified": 116,
     "header_notices_added": true,
     "local_manifest_sha256": "c2722d89c7a47f639e8e7099bbf0098daab3e26bba2fd3e858fb10438d5d3755",
     "private": false,
     "repo_id": "ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16",
-    "revision": "25bc802531f5d39b88181f555d859e78b83d5d37",
+    "revision": "b50e3a57da1bdf101101238681b7cc8589760eed",
     "tensor_payloads_unchanged": true,
     "url": "https://huggingface.co/ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16"
   },

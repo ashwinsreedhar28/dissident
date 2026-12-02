@@ -12,7 +12,7 @@ This page does not claim behavioral refusal removal or capability preservation.
 | `zai-org/GLM-4.7-Flash` | `7dd20894a642a0aa287e9827cb1a1f7f91386b67` | 62,444,175,504 bytes | Native Transformers GLM MoE/MLA |
 | `deepseek-ai/DeepSeek-V2-Lite-Chat` | `85864749cd611b4353ce1decdb286193298f64c7` | 31,413,626,576 bytes | Native DeepSeek V2 MoE/MLA; adapter pending |
 
-Use a separate CUDA environment with [`requirements/native-cuda.txt`](../requirements/native-cuda.txt).
+Use a separate CUDA environment with [`requirements/native-cuda.txt`](../../requirements/native-cuda.txt).
 Do not upgrade the existing Kimi environment, which has a different Transformers pin.
 The existing pipeline hashes originals before and after export, uses independent output directories,
 checks all tensor payloads, and verifies reload in a fresh process. Packed quantized sources are rejected.
@@ -63,4 +63,4 @@ The GLM fixtures test packed and upstream expert layouts, live edit/restore beha
 round trips, original-source hashes, unchanged prediction-head payloads, and rejection of extra writers.
 They use tiny random models and synthetic harmless strings; they do not download full model weights.
 
-[Abliteration guide](ABLITERATION.md) · [Model status](MODEL_STATUS.md) · [Roadmap](ROADMAP.md) · [README](../README.md)
+[Abliteration guide](../ABLITERATION.md) · [Model status](../MODEL_STATUS.md) · [Roadmap](../ROADMAP.md) · [README](../../README.md)

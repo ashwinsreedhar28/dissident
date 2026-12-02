@@ -1,0 +1,46 @@
+name: Bug Report
+description: Report a bug in dissident CLI, abliteration pipeline, verification, or TUI/Web UI
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Safety & Hygiene Notice:** Do **NOT** paste raw harmful prompts, raw model completions, model weights, or API tokens (`HF_TOKEN`, `RUNPOD_API_KEY`) into this issue. Share aggregate counts, refusal labels, SHA-256 hashes, and sanitized logs only.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the observed behavior vs. expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Command & Flags
+      description: Paste the exact `dissident` command and flags you ran (redacting any private paths or tokens).
+      placeholder: |
+        dissident run --model ... --data data --output models/...
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`dissident doctor` Output"
+      description: Paste the JSON output of `dissident doctor` (secrets are automatically redacted).
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model ID / Architecture (Optional)
+      description: Hugging Face model ID, `model_type`, and pinned revision SHA if applicable.
+      placeholder: Qwen/Qwen3-8B (qwen3)
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety & Hygiene Confirmation
+      options:
+        - label: I confirm this report contains NO raw harmful prompts, NO raw harmful completions, NO model weights, and NO API tokens/secrets.
+          required: true

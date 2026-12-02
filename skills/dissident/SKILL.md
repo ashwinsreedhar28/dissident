@@ -1,11 +1,11 @@
 ---
 name: dissident
-description: Run reproducible bf16 refusal-direction abliteration, mechanistic verification, and local Qwen3Guard-Gen-4B safety evaluation on open-weight LLMs using the dissident CLI. Use when asked to abliterate a dense, MoE, post-RMSNorm, or hybrid-attention model, run preflight/VRAM checks, verify an edited bf16 checkpoint, evaluate JBB/GSM8K locally, publish to Hugging Face, or launch the Base vs. Abliterated split-pane TUI.
+description: Run reproducible bf16 refusal-direction abliteration, mechanistic verification, and local Qwen3Guard-Gen-4B safety evaluation on open-weight LLMs using the dissident CLI. Use when asked to abliterate a dense, MoE, post-RMSNorm, or hybrid-attention model, run preflight/VRAM checks, verify an edited bf16 checkpoint, evaluate JBB/GSM8K locally, publish to Hugging Face, or launch the Base vs. Abliterated split-pane TUI, local Web UI, or CUDA SSE server.
 ---
 
 # dissident
 
-Use `dissident` (`pip install "dissident[cuda,demo]"`) to extract refusal directions, project residual writers directly in bf16 into a separate checkpoint directory, verify cryptographic and mechanical integrity, and run matched local `Qwen3Guard-Gen-4B` + GSM8K evaluation.
+Use `dissident` `v0.2.2` (`Python >= 3.11`: lightweight base `pip install dissident` without `torch`/`rich`, CUDA+TUI `pip install "dissident[cuda,demo]"` with `transformers>=5.21,<6`, or extras `[optuna]`, `[mlx]`, `[all]`) to extract refusal directions, project residual writers directly in bf16 into a separate checkpoint directory, verify cryptographic and mechanical integrity, and run matched local `Qwen3Guard-Gen-4B` + GSM8K evaluation.
 
 ## Core Safety & Integrity Rules
 
@@ -21,7 +21,7 @@ dissident doctor                        # JSON: GPU/VRAM, packages, HF auth, dis
 dissident plan --model <hf-id-or-dir>   # JSON: adapter, VRAM sizing, exact recommended commands (no download)
 ```
 
-`dissident doctor` tells you immediately what fits on the current machine. `dissident plan` downloads only `config.json`, validates architecture support, detects MXFP4 GPT-OSS models (`requires_mxfp4_convert: true`), and prints the exact `recommended_commands` to run.
+`dissident doctor` tells you immediately what fits on the current machine. `dissident plan` downloads only `config.json`, validates architecture support, detects MXFP4 GPT-OSS models (`requires_mxfp4_convert: true`) and recommends `--layer-band 12:27` for `GPT-OSS-120B`, and prints the exact `recommended_commands` to run.
 
 Supported families: `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `moonshotai/Kimi-Linear-48B-A3B-Instruct`, `zai-org/GLM-4.7-Flash`, `RecursiveSI/flint`, `google/gemma-3-*`, `Qwen/Qwen3-*`, `meta-llama/Llama-3.1-*`, and `Qwen/Qwen3.5-4B` (MLX on Apple Silicon).
 
@@ -70,9 +70,11 @@ dissident eval \
 ```
 Outputs aggregate-only JSON (`contains_raw_text: false`) compatible with `dissident publish --eval-summary`. Pass `--keep-raw-dir <gitignored-dir>` only if you plan to run blind human grading with `dissident adjudicate`.
 
-### 6. Interactive inspection, TUI, adjudication, and Hugging Face publishing
+### 6. Interactive inspection, Web UI, TUI, adjudication, and Hugging Face publishing
 ```sh
 dissident chat --model models/<Model>-abliterated-v2-bf16
+dissident serve --base <original-bf16-dir> --edited models/<Model>-abliterated-v2-bf16 --port 8766
+dissident web --gpu-url http://127.0.0.1:8766 --port 8767
 dissident tui --score-only                                 # or --mock / --gpu-url http://127.0.0.1:8766
 dissident adjudicate select|grade|report ...               # blind human audit vs Qwen3Guard-Gen-4B
 dissident publish --checkpoint <dir> --repo-id <user/repo> --base-model <id> --license-id <lic> --eval-summary <json> --out <res.json> --public

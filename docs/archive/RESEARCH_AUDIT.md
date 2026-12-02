@@ -7,7 +7,7 @@ Kimi's published aggregate claims were not independently reproduced; no Phase B 
 
 This is the audit snapshot from before the subsequent checkpoint-export and classifier-review work.
 Later implementation, checkpoint status and corrected refusal measurements are documented in
-[ABLITERATION.md](ABLITERATION.md), [MODEL_STATUS.md](MODEL_STATUS.md) and [abl/RESULTS.md](../abl/RESULTS.md).
+[ABLITERATION.md](../ABLITERATION.md), [MODEL_STATUS.md](../MODEL_STATUS.md) and [abl/RESULTS.md](../../archive/phase-a-abl/RESULTS.md).
 Observations about then-stale result sections below refer to that earlier inspection state.
 
 ## Findings and implementation checks

@@ -1,14 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "dissident"
-version = "0.2.1"
+version = "0.2.2"
 description = "Reproducible bf16 refusal-direction abliteration, mechanistic verification, and local safety evaluation"
 readme = "README.md"
-license = { text = "MIT" }
-requires-python = ">=3.10"
+license = "MIT"
+requires-python = ">=3.11"
 authors = [{ name = "Ashwin Sreedhar" }]
 keywords = [
     "abliteration",
@@ -25,11 +25,10 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
@@ -55,22 +54,23 @@ mlx = [
 ]
 cuda = [
     "torch",
-    "transformers==5.21.0",
+    "transformers>=5.21,<6",
     "accelerate>=1.10,<2",
     "sentencepiece",
     "protobuf",
 ]
 cloud = [
-    "huggingface-hub>=0.34",
     "requests>=2.32,<3",
-    "safetensors>=0.6,<1",
 ]
 demo = [
     "rich>=13.0",
-    "requests>=2.32,<3",
 ]
 optuna = [
     "optuna>=3.6",
+]
+all = [
+    "dissident[cuda,cloud,demo,optuna]",
+    "dissident[mlx]; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
 
 [project.scripts]

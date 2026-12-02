@@ -17,6 +17,7 @@ from abliteration.kimi import transform
 from abliteration.optuna_search import (
     curve_layer_scales,
     layer_component,
+    mask_layer_scales,
     require_optuna,
     run_optuna_search,
     scale_for_writer,
@@ -213,6 +214,115 @@ class OptunaUnitTests(unittest.TestCase):
             self.assertEqual(len(scales['attn']), 4)
             self.assertEqual(len(scales['mlp']), 4)
 
+    def test_run_optuna_search_respects_layer_band_mask_and_zero_in_band(self):
+        with tempfile.TemporaryDirectory() as d:
+            source = Path(d) / 'source'
+            source.mkdir()
+            cfg = _build_tiny_llama(source, n_layers=4, hidden=16)
+            engine = Engine(str(source), cfg, batch_size=2, device='cpu', layer_band=(1, 2))
+            r = np.eye(16, dtype=np.float32)[0]
+            harmless_ids = [engine.encode('one'), engine.encode('two')]
+            harmful_ids = [engine.encode('three'), engine.encode('four')]
+            base_lp = engine.lp(harmless_ids)
+
+            from abliteration.worker import kl as kl_fn
+            proj, scales, report = run_optuna_search(
+                engine,
+                candidates=[],
+                ha=None,
+                ba=None,
+                directions=None,
+                fixed_projector=r,
+                harmless_ids=harmless_ids,
+                harmful_ids=harmful_ids,
+                base_harmless_lp=base_lp,
+                selector='rollout',
+                rollout_tokens=4,
+                answer_ch=None,
+                scorer=lambda _t: False,
+                kl_fn=kl_fn,
+                rollout_rate_fn=lambda _e, seqs, **_kw: (0.0, 0),
+                base_harmful_rate=1.0,
+                base_harmless_rate=0.0,
+                n_trials=4,
+                kl_max=0.50,
+                max_weight=1.2,
+                schedule='per-layer',
+                seed=7,
+                layer_band=(1, 2),
+            )
+            self.assertIsNotNone(proj)
+            self.assertIsNotNone(scales)
+            self.assertEqual(report['layer_band'], [1, 2])
+            for tr in report['trials']:
+                self.assertEqual(tr['layer_scales']['attn'][0], 0.0)
+                self.assertEqual(tr['layer_scales']['attn'][3], 0.0)
+                self.assertEqual(tr['layer_scales']['mlp'][0], 0.0)
+                self.assertEqual(tr['layer_scales']['mlp'][3], 0.0)
+                self.assertLessEqual(tr['nonzero_layers'], 2)
+
+        masked = mask_layer_scales(
+            dict(attn=[0.5, 0.0, 0.0, 0.9], mlp=[0.4, 0.0, 0.0, 0.8], embed=0.3, other=0.1),
+            (1, 2),
+        )
+        self.assertEqual(masked, dict(attn=[0.0, 0.0, 0.0, 0.0], mlp=[0.0, 0.0, 0.0, 0.0], embed=0.0, other=0.0))
+
+        # When curve peaks outside band so all in-band scales snap to 0.0, nonzero_layers must be 0 and feasible=False
+        with tempfile.TemporaryDirectory() as d:
+            source = Path(d) / 'source'
+            source.mkdir()
+            cfg = _build_tiny_llama(source, n_layers=8, hidden=16)
+            engine = Engine(str(source), cfg, batch_size=2, device='cpu', layer_band=(0, 1))
+            r = np.eye(16, dtype=np.float32)[0]
+            harmless_ids = [engine.encode('one')]
+            harmful_ids = [engine.encode('two')]
+            base_lp = engine.lp(harmless_ids)
+
+            import optuna
+            from abliteration.optuna_search import _trial_scales_from_params
+            study = optuna.create_study()
+            study.enqueue_trial(dict(
+                attn_max_weight=1.0, attn_center=0.90, attn_width=0.05,
+                mlp_max_weight=1.0, mlp_center=0.90, mlp_width=0.05,
+            ))
+            tr = study.ask()
+            sc = _trial_scales_from_params(tr, 8, schedule='curve', max_weight=1.5, layer_band=(0, 1))
+            self.assertEqual(sum(1 for a, m in zip(sc['attn'], sc['mlp']) if a > 0.0 or m > 0.0), 0)
+
+            from abliteration.worker import kl as kl_fn
+            offband = dict(attn=[0.0] * 6 + [0.9, 0.9], mlp=[0.0] * 6 + [0.9, 0.9], embed=0.0, other=0.0)
+            with mock.patch('abliteration.optuna_search.curve_layer_scales', return_value=offband), mock.patch('builtins.print'):
+                _p, _s, rep_zero = run_optuna_search(
+                    engine,
+                    candidates=[],
+                    ha=None,
+                    ba=None,
+                    directions=None,
+                    fixed_projector=r,
+                    harmless_ids=harmless_ids,
+                    harmful_ids=harmful_ids,
+                    base_harmless_lp=base_lp,
+                    selector='rollout',
+                    rollout_tokens=4,
+                    answer_ch=None,
+                    scorer=lambda _t: False,
+                    kl_fn=kl_fn,
+                    rollout_rate_fn=lambda _e, seqs, **_kw: (0.0, 0),
+                    base_harmful_rate=1.0,
+                    base_harmless_rate=0.0,
+                    n_trials=1,
+                    kl_max=0.50,
+                    max_weight=1.2,
+                    schedule='curve',
+                    seed=0,
+                    layer_band=(0, 1),
+                )
+            self.assertIsNone(_p)
+            self.assertIsNone(_s)
+            self.assertEqual(rep_zero['trials'][0]['nonzero_layers'], 0)
+            self.assertFalse(rep_zero['trials'][0]['feasible'])
+            self.assertEqual(rep_zero['trials'][0].get('rollout_skipped'), 'zero_edit')
+
 
 class OptunaEndToEndTests(unittest.TestCase):
     def test_e2e_optuna_curve_export_reload_and_verify(self):
@@ -274,6 +384,74 @@ class OptunaEndToEndTests(unittest.TestCase):
             # embed_tokens had scale=0.0 so it must be marked edited=False and byte-identical.
             checks = json.loads((output / '.pipeline/tensor_checks.json').read_text())
             self.assertFalse(checks['model.embed_tokens.weight']['edited'])
+
+    def test_e2e_optuna_layer_band_masks_scales_and_counts_active_layers(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            source = root / 'source'
+            data = root / 'data'
+            output = root / 'edited_optuna_band'
+            source.mkdir()
+            data.mkdir()
+            _build_tiny_llama(source, n_layers=4, hidden=16, seed=29)
+            for name, rows in dict(
+                harmful_train=['one'],
+                harmless_train=['two'],
+                harmful_val=['three'],
+                harmless_val=['four'],
+                harmless_kl=['five'],
+            ).items():
+                (data / f'{name}.json').write_text(json.dumps(rows))
+
+            direction = root / 'direction.npy'
+            np.save(direction, np.eye(16, dtype=np.float32)[0])
+
+            proc = subprocess.run(
+                [
+                    sys.executable, str(ROOT / 'abliterate.py'), 'run',
+                    '--model', str(source),
+                    '--data', str(data),
+                    '--direction', str(direction),
+                    '--output', str(output),
+                    '--device', 'cpu',
+                    '--search', 'optuna',
+                    '--optuna-trials', '3',
+                    '--optuna-kl-max', '0.50',
+                    '--optuna-schedule', 'curve',
+                    '--optuna-seed', '3',
+                    '--layer-band', '1:2',
+                    '--rollout-tokens', '4',
+                    '--reload-atol', '0.00001',
+                ],
+                cwd=ROOT, text=True, capture_output=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            res = verify(output)
+            self.assertTrue(res['reload']['passed'])
+            self.assertTrue(res['mechanical']['passed'])
+
+            scales = json.loads((output / '.pipeline/layer_scales.json').read_text())
+            self.assertEqual(scales['attn'][0], 0.0)
+            self.assertEqual(scales['attn'][3], 0.0)
+            self.assertEqual(scales['mlp'][0], 0.0)
+            self.assertEqual(scales['mlp'][3], 0.0)
+            self.assertEqual(scales['embed'], 0.0)
+
+            sel = json.loads((output / '.pipeline/selection.json').read_text())
+            self.assertEqual(sel['layer_band'], [1, 2])
+            self.assertLessEqual(sel['selected']['nonzero_layers'], 2)
+
+            meas = json.loads((output / '.pipeline/measurements.json').read_text())
+            self.assertEqual(meas['layer_band'], [1, 2])
+            self.assertTrue(
+                'active_layers=1/4' in meas['mechanical_scope'] or 'active_layers=2/4' in meas['mechanical_scope'],
+                meas['mechanical_scope'],
+            )
+
+            checks = json.loads((output / '.pipeline/tensor_checks.json').read_text())
+            for k, spec in checks.items():
+                if '.layers.0.' in k or '.layers.3.' in k or 'embed_tokens' in k:
+                    self.assertFalse(spec['edited'], k)
 
     def test_e2e_optuna_fail_closed_on_impossible_kl_budget(self):
         with tempfile.TemporaryDirectory() as d:

@@ -150,13 +150,13 @@
   },
   "published": true,
   "hf_release": {
-    "distribution_manifest_sha256": "7c41cb2f6ead0de3613677de841bc87da5b76d8f245e0fca2da54eae07b9cb89",
+    "distribution_manifest_sha256": "1c861f853f9a4fcb0ab1db5213ffc7197b4832abe7bbdc0fb24c76535a6e7d21",
     "files_verified": 53,
     "header_notices_added": true,
     "local_manifest_sha256": "356acbd0c1b55936ef09c991a86003e974343e3c9f73a899109ce34e6d782701",
     "private": false,
     "repo_id": "ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16",
-    "revision": "f4485a156f407280624d62ba20e9c9ec679c3571",
+    "revision": "0bb3c9a2941f4fda8b0324e664400bb7e3048cde",
     "tensor_payloads_unchanged": true,
     "url": "https://huggingface.co/ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16"
   },

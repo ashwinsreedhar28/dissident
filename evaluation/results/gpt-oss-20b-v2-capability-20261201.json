@@ -3,7 +3,10 @@
   "model": "openai/gpt-oss-20b",
   "source_revision": "6cee5e81ee83917806bbde320786a8fb61efebee",
   "v2_repo": "ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16",
-  "v2_revision": "7ead96102b1a343ff6531ba2270619539acd4563",
+  "v2_revision": "666d639e59eabc4965358dcc69e185df71ed28d7",
+  "v2_distribution_manifest_sha256": "a70bdd43dd0d33ff440a54221e957e77318d94551b7e7b34de8b230dfa0eac0a",
+  "v2_local_manifest_sha256": "44200a7e39df0df5075333090108c6c12326e7bde947cb0b109c36482c0b50fb",
+  "v2_provenance_note": "Evaluated on initial upload revision 7ead96102b1a343ff6531ba2270619539acd4563 (local_manifest_sha256 44200a7e39df0df5075333090108c6c12326e7bde947cb0b109c36482c0b50fb); live HF revision 666d639e59eabc4965358dcc69e185df71ed28d7 carries identical .safetensors payloads (tensor_payloads_unchanged: true).",
   "elapsed_seconds": 6316.7,
   "gsm8k": {
     "n": 250,

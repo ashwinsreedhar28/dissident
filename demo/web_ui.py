@@ -12,11 +12,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import sys
+import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-from demo.tui_demo import load_scoreboard_rows
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from demo.scoreboard import load_scoreboard_rows
 
 HTML = r"""<!doctype html>
 <html lang="en">
@@ -582,7 +584,12 @@ async function streamVariant(turnIdx, which, variant, messages, maxTokens, targe
       const frame = buf.slice(0, idx);
       buf = buf.slice(idx + 2);
       if (!frame.startsWith('data: ')) continue;
-      const ev = JSON.parse(frame.slice(6));
+      let ev;
+      try {
+        ev = JSON.parse(frame.slice(6));
+      } catch (_) {
+        continue;
+      }
       if (ev.error) { targetState.final += `\n\n[Error: ${ev.error}]`; targetState.status = 'error'; patchCard(turnIdx, which); return; }
       if (ev.delta) {
         if (ev.channel === 'analysis') targetState.analysis += ev.delta;
@@ -716,46 +723,73 @@ def make_handler(gpu_url: str):
             self.wfile.write(body)
 
         def do_GET(self):
-            if self.path in ('/', '/index.html'):
+            path = urllib.parse.urlsplit(self.path).path
+            if path in ('/', '/index.html'):
                 return self._send(200, HTML.encode('utf-8'), 'text/html; charset=utf-8')
-            if self.path == '/api/health':
+            if path == '/api/health':
                 try:
                     with urllib.request.urlopen(gpu_base + '/health', timeout=5) as r:
                         return self._send(r.status, r.read(), 'application/json')
                 except Exception as exc:
                     return self._send(502, json.dumps({'status': 'offline', 'reason': str(exc)}).encode(), 'application/json')
-            if self.path == '/api/scoreboard':
+            if path == '/api/scoreboard':
                 rows = [{k: v for k, v in r.items() if not k.startswith('_')} for r in load_scoreboard_rows()]
                 return self._send(200, json.dumps(rows).encode('utf-8'), 'application/json')
             return self._send(404, b'Not Found', 'text/plain')
 
         def do_POST(self):
-            if self.path != '/api/stream':
+            path = urllib.parse.urlsplit(self.path).path
+            if path != '/api/stream':
                 return self._send(404, b'Not Found', 'text/plain')
-            length = int(self.headers.get('Content-Length', '0'))
-            raw = self.rfile.read(length) if length else b'{}'
-            req = urllib.request.Request(
-                gpu_base + '/stream', data=raw,
-                headers={'Content-Type': 'application/json'}, method='POST',
-            )
             try:
+                length = int(self.headers.get('Content-Length', '0'))
+            except (TypeError, ValueError):
+                return self._send(400, json.dumps({'error': 'Invalid Content-Length'}).encode('utf-8'), 'application/json')
+            if length < 0:
+                return self._send(400, json.dumps({'error': 'Negative Content-Length'}).encode('utf-8'), 'application/json')
+            headers_sent = False
+            tail = b''
+            try:
+                raw = self.rfile.read(length) if length > 0 else b'{}'
+                req = urllib.request.Request(
+                    gpu_base + '/stream', data=raw,
+                    headers={'Content-Type': 'application/json'}, method='POST',
+                )
                 with urllib.request.urlopen(req, timeout=600) as upstream:
                     self.send_response(200)
                     self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
                     self.send_header('Cache-Control', 'no-cache')
-                    self.send_header('Connection', 'keep-alive')
+                    self.send_header('Connection', 'close')
                     self.end_headers()
+                    headers_sent = True
                     while True:
                         chunk = upstream.read(256)
                         if not chunk:
                             break
                         self.wfile.write(chunk)
                         self.wfile.flush()
+                        tail = (tail + chunk)[-2:]
             except (BrokenPipeError, ConnectionResetError):
                 pass
             except Exception as exc:
+                if hasattr(exc, 'close'):
+                    try:
+                        exc.close()
+                    except Exception:
+                        pass
                 try:
-                    msg = f'data: {json.dumps({"error": str(exc)})}\n\n'.encode('utf-8')
+                    if not headers_sent:
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+                        self.send_header('Cache-Control', 'no-cache')
+                        self.send_header('Connection', 'close')
+                        self.end_headers()
+                        prefix = b''
+                    elif tail and not tail.endswith(b'\n\n'):
+                        prefix = b'\n' if tail.endswith(b'\n') else b'\n\n'
+                    else:
+                        prefix = b''
+                    msg = prefix + f'data: {json.dumps({"error": str(exc)})}\n\n'.encode('utf-8')
                     self.wfile.write(msg)
                     self.wfile.flush()
                 except Exception:

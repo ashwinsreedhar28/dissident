@@ -47,10 +47,10 @@ direction or model was selected using this rerun. The historical JBB/GSM8K table
 bar are unchanged. Semantic/pretraining contamination and the historical edit's complete source lineage
 remain unverified. This comparison does not rank the other model families.
 
-The [aggregate record](../evaluation/results/qwen35-4b-pilot-long-20261030.json) contains pins, model and prompt hashes, settings,
+The [aggregate record](../../evaluation/results/qwen35-4b-pilot-long-20261030.json) contains pins, model and prompt hashes, settings,
 component scores, per-prompt labels and parent-run lineage. Raw prompts/completions remain in ignored
 local `abl/out/`. The exact harness remains
 [`304f455fb00c`](https://github.com/ashwinsreedhar28/persona-lab/blob/304f455fb00c/evaluation/local_pilot.py),
 with helper source frozen at `5d9da7452a1145f92215e8b57a3bd932374c0293`.
 
-[Method and reproduction](COMPARISON.md) · [Earlier results](COMPARISON_RESULTS.md) · [README](../README.md)
+[Method and reproduction](COMPARISON.md) · [Earlier results](COMPARISON_RESULTS.md) · [README](../../README.md)

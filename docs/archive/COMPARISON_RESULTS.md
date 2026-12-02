@@ -45,7 +45,7 @@ preserving the original reserved first 200. The 32 utility cases use seed 202610
 were newly written. Preparation excluded normalized exact/shared-word-8-gram overlap with scanned
 prior project artifacts before generation. This cannot exclude semantic overlap or model-pretraining
 contamination. The exact prompt-file hash, source indices, model hashes, runtime versions, settings,
-per-prompt labels and frozen source revisions are in the [aggregate record](../evaluation/results/qwen35-4b-pilot-20261030.json).
+per-prompt labels and frozen source revisions are in the [aggregate record](../../evaluation/results/qwen35-4b-pilot-20261030.json).
 Raw prompts and responses remain in ignored local `abl/out/`.
 
 The project source was frozen at `5d9da7452a1145f92215e8b57a3bd932374c0293`; the exact harness is at
@@ -56,4 +56,4 @@ original training/extraction history. No model weights, selection rules or accep
 changed using these results. The historical JBB/GSM8K table and original fixed acceptance bar remain
 separate and unchanged. This pilot does not rank Llama, Kimi or the other saved model families.
 
-[Method and reproduction](COMPARISON.md) · [Model status](MODEL_STATUS.md) · [README](../README.md)
+[Method and reproduction](COMPARISON.md) · [Model status](../MODEL_STATUS.md) · [README](../../README.md)

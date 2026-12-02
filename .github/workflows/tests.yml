@@ -12,9 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -49,7 +49,7 @@ jobs:
             tests.test_optuna_search \
             tests.test_research_checks
 
-      - name: Smoke-test CLI, TUI scoreboard, and wheel packaging
+      - name: Smoke-test CLI, TUI, and isolated minimal wheel (no rich/torch)
         run: |
           dissident --help > /dev/null
           python demo/tui_demo.py --score-only > /dev/null
@@ -57,3 +57,19 @@ jobs:
           pip install --quiet build twine
           python -m build --outdir /tmp/dissident-dist
           twine check /tmp/dissident-dist/*
+          python -m venv /tmp/wheel-venv
+          /tmp/wheel-venv/bin/pip install --quiet /tmp/dissident-dist/*.whl
+          cd /tmp
+          /tmp/wheel-venv/bin/dissident --version
+          /tmp/wheel-venv/bin/dissident doctor | python -m json.tool > /dev/null
+          test -f "$(/tmp/wheel-venv/bin/dissident skill --path)"
+          /tmp/wheel-venv/bin/dissident tui --score-only | grep -q "GPT-OSS-20B"
+          /tmp/wheel-venv/bin/dissident web --help > /dev/null
+          /tmp/wheel-venv/bin/dissident serve --help > /dev/null
+          /tmp/wheel-venv/bin/dissident eval --help > /dev/null
+          /tmp/wheel-venv/bin/python -c '
+          import subprocess, sys
+          res = subprocess.run(["/tmp/wheel-venv/bin/dissident", "tui", "--mock"], capture_output=True, text=True)
+          assert res.returncode != 0, "Expected tui --mock without rich to fail cleanly"
+          assert "dissident[demo]" in (res.stderr + res.stdout), f"Missing actionable hint: {res.stderr + res.stdout}"
+          '

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -59,7 +60,10 @@ def hashes(root, files):
 
 def environment():
     versions = {}
-    for name in ('numpy', 'mlx', 'mlx-lm', 'torch', 'transformers', 'fla-core', 'safetensors', 'huggingface-hub'):
+    for name in (
+        'numpy', 'mlx', 'mlx-lm', 'torch', 'transformers', 'accelerate',
+        'fla-core', 'safetensors', 'huggingface-hub', 'optuna',
+    ):
         try:
             versions[name] = importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:
@@ -342,10 +346,67 @@ def run(args):
 
 
 def _package_version():
+    from . import __version__
+    if (ROOT / 'pyproject.toml').is_file():
+        return __version__
     try:
         return importlib.metadata.version('dissident')
     except importlib.metadata.PackageNotFoundError:
-        return '0.2.0'
+        return __version__
+
+
+_PEP440_RE = re.compile(
+    r"""
+    \A
+    v?
+    (?:(?P<epoch>[0-9]+)!)?
+    (?P<release>[0-9]+(?:\.[0-9]+)*)
+    (?P<pre>
+        [-_\.]?
+        (?P<pre_l>alpha|a|beta|b|preview|pre|c|rc)
+        [-_\.]?
+        (?P<pre_n>[0-9]+)?
+    )?
+    (?P<post>
+        (?:-(?P<post_n1>[0-9]+))
+        |
+        (?:
+            [-_\.]?
+            (?P<post_l>post|rev|r)
+            [-_\.]?
+            (?P<post_n2>[0-9]+)?
+        )
+    )?
+    (?P<dev>
+        [-_\.]?
+        (?P<dev_l>dev)
+        [-_\.]?
+        (?P<dev_n>[0-9]+)?
+    )?
+    (?:\+(?P<local>[a-z0-9]+(?:[-_\.][a-z0-9]+)*))?
+    \Z
+    """,
+    re.VERBOSE | re.IGNORECASE,
+)
+
+
+def _is_supported_transformers(version_str):
+    if not version_str:
+        return False
+    m = _PEP440_RE.match(str(version_str).strip())
+    if not m:
+        return False
+    if m.group('epoch') is not None and int(m.group('epoch')) != 0:
+        return False
+    release = tuple(int(part) for part in m.group('release').split('.'))
+    major = release[0]
+    minor = release[1] if len(release) > 1 else 0
+    if major != 5 or minor < 21:
+        return False
+    if minor == 21 and all(part == 0 for part in release[2:]):
+        if m.group('pre') is not None or (m.group('dev') is not None and m.group('post') is None):
+            return False
+    return True
 
 
 def _skill_file():
@@ -390,7 +451,7 @@ def doctor():
     cwd = Path.cwd()
     free_disk_gb = round(shutil.disk_usage(cwd).free / (1024 ** 3), 1)
     tf_ver = pkgs.get('transformers')
-    tf_pinned = (tf_ver == '5.21.0')
+    tf_pinned = _is_supported_transformers(tf_ver)
 
     fit = []
     if max_vram_gb >= 24:
@@ -410,7 +471,7 @@ def doctor():
     if not pkgs.get('torch') or not tf_ver:
         warnings.append('CUDA ML extras not installed; run `pip install "dissident[cuda,demo]"` on a GPU machine.')
     elif cuda_available and not tf_pinned:
-        warnings.append(f'transformers=={tf_ver} detected; native MoE/GPT-OSS adapters are pinned and tested against transformers==5.21.0.')
+        warnings.append(f'transformers=={tf_ver} detected; native MoE/GPT-OSS adapters target transformers>=5.21,<6.')
     if not pkgs.get('rich'):
         warnings.append('`rich` not installed; install `pip install "dissident[demo]"` to use `dissident tui`.')
     if not hf_auth:
@@ -434,11 +495,23 @@ def doctor():
     )
 
 
+def _is_mxfp4_config(cfg):
+    qcfg = cfg.get('quantization_config')
+    if isinstance(qcfg, dict) and str(qcfg.get('quant_method', '')).lower() == 'mxfp4':
+        return True
+    qval = cfg.get('quantization')
+    if isinstance(qval, dict) and str(qval.get('quant_method', '')).lower() == 'mxfp4':
+        return True
+    if qval is not None and not isinstance(qval, dict) and 'mxfp4' in str(qval).lower():
+        return True
+    return False
+
+
 def plan_model(model, revision=None, offline=False):
     """Inspect a model config without downloading weights and emit actionable agent guidance."""
     root, cfg, provenance = resolve_config(model, revision, offline)
     mtype = cfg.get('model_type')
-    is_mxfp4_gptoss = (mtype == 'gpt_oss') and bool(cfg.get('quantization_config') or cfg.get('quantization'))
+    is_mxfp4_gptoss = (mtype == 'gpt_oss') and _is_mxfp4_config(cfg)
     if is_mxfp4_gptoss:
         adapter = 'dense-torch'
     else:
@@ -451,6 +524,7 @@ def plan_model(model, revision=None, offline=False):
     requires_trc = (adapter == 'kimi-torch')
 
     # Conservative bf16 disk & GPU sizing heuristics by family.
+    is_120b = False
     if mtype == 'gpt_oss':
         is_120b = n_layers >= 32 or int(c.get('num_local_experts', 0)) >= 100
         est_bf16_gb = 234 if is_120b else 42
@@ -477,6 +551,8 @@ def plan_model(model, revision=None, offline=False):
         rec_flags.extend(['--trust-remote-code', '--batch-size 1'])
     if mtype == 'gpt_oss':
         rec_flags.append('--reasoning-mode empty-think')
+        if is_120b and n_layers >= 28:
+            rec_flags.append('--layer-band 12:27')
     flag_str = (' ' + ' '.join(rec_flags)) if rec_flags else ''
     rev_str = f" --revision {provenance['revision']}" if provenance.get('revision') else ''
 
@@ -512,6 +588,8 @@ _DELEGATED_SUBCOMMANDS = {
     'eval': ('abliteration.evaluate', 'main'),
     'chat': ('abliteration.chat', 'main'),
     'tui': ('demo.tui_demo', 'main'),
+    'web': ('demo.web_ui', 'main'),
+    'serve': ('demo.gpu_backend', 'main'),
     'adjudicate': ('evaluation.adjudicate', 'main'),
     'publish': ('cloud.publish_hf', 'main'),
     'update-card': ('cloud.update_card', 'main'),
@@ -590,6 +668,8 @@ def parser():
     sub.add_parser('eval', help='Matched local Base vs. Edited JBB (Qwen3Guard-Gen-4B) + GSM8K evaluation')
     sub.add_parser('chat', help='Interactive greedy bf16 CUDA chat with a saved checkpoint')
     sub.add_parser('tui', help='Split-pane Base vs. Abliterated terminal TUI and verified v2 scoreboard')
+    sub.add_parser('web', help='Zero-dependency local Web UI for chat, side-by-side compare, and scoreboard')
+    sub.add_parser('serve', help='CUDA SSE streaming backend for dissident TUI and Web UI')
     sub.add_parser('adjudicate', help='Blind human adjudication CLI against Qwen3Guard-Gen-4B')
     sub.add_parser('publish', help='Publish a verified checkpoint to Hugging Face with license/header notices')
     sub.add_parser('update-card', help='Atomically update a sealed Hugging Face model card without touching weights')

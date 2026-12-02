@@ -25,7 +25,7 @@ overlap with these newly reserved sources is not retroactively removed; future c
 must be screened against the entire baseline and expanded calibration corpus.
 
 Seed is 20261031. The exact source revisions, source row indices, hashes, rules and numerical results
-are in the [aggregate record](../evaluation/results/qwen35-4b-calibration-20261031.json). Raw prompts
+are in the [aggregate record](../../evaluation/results/qwen35-4b-calibration-20261031.json). Raw prompts
 stay ignored. Preparation was independently repeated with the reviewed builder and reproduced the
 same five dataset files and preparation manifest exactly.
 
@@ -95,4 +95,4 @@ refusal, benign over-refusal, capability, KL, projection and reload integrity. E
 acceptance thresholds stay fixed. Do not automatically propagate the expanded corpus to other models
 based on consistency alone.
 
-[Roadmap and proposed cloud costs](ROADMAP.md) · [Earlier paired comparison](COMPARISON_LONG_RESULTS.md) · [README](../README.md)
+[Roadmap and proposed cloud costs](../ROADMAP.md) · [Earlier paired comparison](COMPARISON_LONG_RESULTS.md) · [README](../../README.md)

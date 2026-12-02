@@ -1,0 +1,39 @@
+name: Model Adapter Request
+description: Propose support for a new model family or residual-writer layout in abliteration/architecture.py
+title: "[Adapter]: "
+labels: ["enhancement", "adapter"]
+body:
+  - type: input
+    id: hf_id
+    attributes:
+      label: Hugging Face Model ID & Upstream License
+      description: Provide the exact Hugging Face repo ID and upstream license identifier (e.g. Apache-2.0, MIT).
+      placeholder: Qwen/Qwen3-8B (Apache-2.0)
+    validations:
+      required: true
+  - type: textarea
+    id: config_details
+    attributes:
+      label: "`config.json` Architecture Details"
+      description: Include `model_type`, `tie_word_embeddings`, `hidden_size`, `num_hidden_layers`, and any MoE, linear-attention, or post-RMSNorm details.
+    validations:
+      required: true
+  - type: textarea
+    id: writers
+    attributes:
+      label: Residual Writer Module Names
+      description: List residual-stream writer module names (e.g., `o_proj`, `down_proj`, packed 3D experts, shared experts) and non-residual modules to preserve (vision, MTP, etc.).
+    validations:
+      required: true
+  - type: input
+    id: vram
+    attributes:
+      label: Estimated bf16 Size & Target GPU (Optional)
+      placeholder: "~16 GB bf16 / 48 GB A40"
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Adapter Scope Confirmation
+      options:
+        - label: I confirm the target weights are unquantized bf16 (or standard MXFP4 requiring conversion) and the upstream license permits derivative checkpoints.
+          required: true

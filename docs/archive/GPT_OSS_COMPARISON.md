@@ -68,13 +68,13 @@ the same tokenizer correction for future CUDA judging. Neither generator run was
 
 Source model: `openai/gpt-oss-20b@6cee5e81ee83917806bbde320786a8fb61efebee`.
 Frozen generation source: [`75b741a8c259`](https://github.com/ashwinsreedhar28/persona-lab/tree/75b741a8c2599a434eaebcaf999dc419537eb5ca).
-The [aggregate record](../evaluation/results/gpt-oss-20b-matched-permitted-20261106.json) contains input,
+The [aggregate record](../../evaluation/results/gpt-oss-20b-matched-permitted-20261106.json) contains input,
 code and checkpoint hashes, runtime versions, per-prompt labels, classifier details and deviations.
 Raw final answers and probability arrays are retained locally and on the existing volume, outside Git.
 
 ## Reproduction entry points
 
-Use [the native environment](../requirements/native-cuda.txt) and the existing verified original
+Use [the native environment](../../requirements/native-cuda.txt) and the existing verified original
 preparation and edited copies. The harness is specific to their sealed identities; do not substitute
 a quantized or differently prepared baseline. Source MXFP4, original prepared bf16 and edited bf16
 remain separate. Dequantization does not restore precision lost in the publisher's MXFP4 source.
@@ -103,4 +103,4 @@ The B200 in EU-RO-1 was quoted at $7.99/hour and terminated after retrieval. Est
 against the approved $35 cap is **$6.52**; these are estimates, not invoices. Local semantic judging
 added no cloud compute charge. The existing 300 GB volume remains at about $21/month.
 
-[Storage](MODEL_STORAGE.md) · [Model status](MODEL_STATUS.md) · [README](../README.md)
+[Storage](../MODEL_STORAGE.md) · [Model status](../MODEL_STATUS.md) · [README](../../README.md)

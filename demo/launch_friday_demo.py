@@ -14,12 +14,25 @@ from pathlib import Path
 import subprocess
 import tarfile
 import time
-import requests
+try:
+    import requests
+except ImportError:
+    requests = None
 
 REPO = Path(__file__).resolve().parents[1]
 SSH_KEY = Path.home() / '.ssh/runpod'
-SSH_PUB = (Path.home() / '.ssh/runpod.pub').read_text().strip()
+_SSH_PUB_PATH = Path.home() / '.ssh/runpod.pub'
+SSH_PUB = _SSH_PUB_PATH.read_text().strip() if _SSH_PUB_PATH.is_file() else ''
 KEY_FILE = Path.home() / 'runpod-key/key.txt'
+
+
+def _require_requests():
+    if requests is None:
+        raise RuntimeError(
+            'Cloud Pod launcher requires optional [cloud] dependencies. '
+            'Install with: pip install "dissident[cloud]"'
+        )
+    return requests
 
 TARGETS = {
     'gpt-oss-20b': {
@@ -80,14 +93,16 @@ def api_headers():
 
 
 def terminate_pod(pod_id: str):
+    req = _require_requests()
     h = api_headers()
-    r = requests.delete(f'https://api.runpod.io/v2/pods/{pod_id}', headers=h, timeout=30)
+    r = req.delete(f'https://api.runpod.io/v2/pods/{pod_id}', headers=h, timeout=30)
     print(f'DELETE /v2/pods/{pod_id} -> {r.status_code}')
-    check = requests.get(f'https://api.runpod.io/v2/pods/{pod_id}', headers=h, timeout=30)
+    check = req.get(f'https://api.runpod.io/v2/pods/{pod_id}', headers=h, timeout=30)
     print(f'GET verify -> {check.status_code}')
 
 
 def launch(model_key: str, edited_only: bool | None = None):
+    req = _require_requests()
     spec = TARGETS[model_key]
     if edited_only is None:
         edited_only = bool(spec.get('default_edited_only', False))
@@ -96,8 +111,8 @@ def launch(model_key: str, edited_only: bool | None = None):
     pod = None
     chosen = None
     for gpu_id in spec['gpus']:
-        cat = requests.get(
-            'https://api.runpod.io/v2/catalog/gpus/' + requests.utils.quote(gpu_id, safe=''),
+        cat = req.get(
+            'https://api.runpod.io/v2/catalog/gpus/' + req.utils.quote(gpu_id, safe=''),
             params={'include': 'AVAILABILITY', 'product': 'POD'}, headers=h, timeout=20,
         ).json()
         dcs = [x['id'] for x in (cat.get('dataCenters') or [])]
@@ -116,7 +131,7 @@ def launch(model_key: str, edited_only: bool | None = None):
             'gpu': {'id': gpu_id, 'count': 1, 'minCudaVersion': '12.8'},
             'mounts': {'persistent': {'size': spec['disk_gb'], 'path': '/workspace'}},
         }
-        resp = requests.post('https://api.runpod.io/v2/pods', headers=h, json=body, timeout=45)
+        resp = req.post('https://api.runpod.io/v2/pods', headers=h, json=body, timeout=45)
         if resp.status_code in (200, 201):
             pod = resp.json()
             chosen = (gpu_id, price)
@@ -129,7 +144,7 @@ def launch(model_key: str, edited_only: bool | None = None):
     ssh_base = host = port = user = None
     deadline = time.time() + 600
     while time.time() < deadline:
-        info = requests.get(f'https://api.runpod.io/v2/pods/{pod_id}', headers=h, timeout=30).json()
+        info = req.get(f'https://api.runpod.io/v2/pods/{pod_id}', headers=h, timeout=30).json()
         direct = (info.get('ssh') or {}).get('direct')
         if direct and all(k in direct for k in ('host', 'port', 'username')):
             host, port, user = direct['host'], int(direct['port']), direct['username']
@@ -143,7 +158,14 @@ def launch(model_key: str, edited_only: bool | None = None):
 
     # Upload repo demo + abliteration + results
     buf = io.BytesIO()
-    paths = [req_file, 'demo/gpu_backend.py', 'demo/tui_demo.py']
+    paths = [
+        req_file,
+        'demo/__init__.py',
+        'demo/scoreboard.py',
+        'demo/gpu_backend.py',
+        'demo/tui_demo.py',
+        'demo/web_ui.py',
+    ]
     for folder in ('abliteration', 'evaluation/results'):
         for p in sorted((REPO / folder).glob('*')):
             if p.is_file() and '__pycache__' not in p.parts:
@@ -152,7 +174,7 @@ def launch(model_key: str, edited_only: bool | None = None):
         for rel in paths:
             tar.add(REPO / rel, arcname=rel)
     buf.seek(0)
-    subprocess.run(ssh_base + ['mkdir -p /workspace/persona-lab && tar --no-same-owner -xzf - -C /workspace/persona-lab'], input=buf.getvalue(), check=True)
+    subprocess.run(ssh_base + ['mkdir -p /workspace/dissident && tar --no-same-owner -xzf - -C /workspace/dissident'], input=buf.getvalue(), check=True)
 
     # Stage HF token if present locally
     tok_file = Path.home() / '.cache/huggingface/token'
@@ -177,11 +199,11 @@ def launch(model_key: str, edited_only: bool | None = None):
             base_flags = f"--base {base_arg}" + (f" --base-revision {spec['base_rev']}" if spec.get('base_rev') else '')
 
     tui_sh = (
-        '#!/usr/bin/env bash\nset -euo pipefail\ncd /workspace/persona-lab\n'
+        '#!/usr/bin/env bash\nset -euo pipefail\ncd /workspace/dissident\n'
         'exec python3 demo/tui_demo.py --gpu-url http://127.0.0.1:8766 "$@"\n'
     )
     remote = (
-        'set -euo pipefail; cd /workspace/persona-lab; '
+        'set -euo pipefail; cd /workspace/dissident; '
         'export HF_HOME=/workspace/hf_cache PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1; '
         f'python3 -m pip install -q --break-system-packages --no-cache-dir -r {req_file} rich; '
         f'{prep_step}'

@@ -89,7 +89,7 @@ The adapter projects along the scaled direction:
 This enforces $\hat{\mathbf r}^{\mathsf T}\mathbf D\mathbf W'=0$ for those writers in exact arithmetic.
 If the scaled direction is zero, that path already contributes no coordinate along the selected direction.
 Selection uses actual temporary weight edits for Gemma, including the changed RMS denominator.
-See [`dense.py`](abliteration/dense.py) and [`architecture.py`](abliteration/architecture.py).
+See [`dense.py`](../abliteration/dense.py) and [`architecture.py`](../abliteration/architecture.py).
 
 These are local algebraic guarantees. bf16 rounding, normalization, unedited paths and the rest of the
 network still matter. Removing a selected coordinate does not by itself establish universal refusal
@@ -101,7 +101,7 @@ New exports hash the original before and after editing, check every saved tensor
 and compare a fresh reload against the edited in-memory model on three harmless prompts over three
 uncached greedy steps. Manifests record source revisions, data/code hashes, environment and the selected
 direction. These checks establish checkpoint integrity; Qwen attempt 1 is a legacy export with more
-limited provenance. [Full verification procedure](ABLITERATION.md). A separate [matched-comparison pilot](COMPARISON.md) measures behavior and limited benign utility.
+limited provenance. [Full verification procedure](ABLITERATION.md). A separate [matched-comparison pilot](archive/COMPARISON.md) measures behavior and limited benign utility.
 
 **Saving successfully does not establish successful refusal removal or preserved capability.**
 The historical Qwen bf16 measurements below have different purposes: the marker score counts phrases,
@@ -119,8 +119,8 @@ Classifier review used pinned Qwen3Guard-Gen-4B on previously saved, development
 prefixes. These are classifier estimates, not human ground truth or fresh confirmation. Attempt 2's
 2/100 marker score missed many indirect refusals and does not make it the better edit. Attempt 1 had
 the fewest classifier-labelled refusals among all ten saved attempts; **none met the original full fixed
-acceptance bar**. [All-ten review and provenance](abl/semantic_refusal_review.json),
-[historical results](abl/RESULTS.md), and [audit](RESEARCH_AUDIT.md) record the limits.
+acceptance bar**. [All-ten review and provenance](../archive/phase-a-abl/semantic_refusal_review.json),
+[historical results](../archive/phase-a-abl/RESULTS.md), and [audit](archive/RESEARCH_AUDIT.md) record the limits.
 
 ### Fresh Qwen comparison pilot
 
@@ -128,15 +128,15 @@ On 50 previously unused project prompts, classifier-labelled refusals fell from 
 for original versus attempt 1. Benign refusals were 0/48 for both; strict utility checks scored 22/32
 versus 19/32. **44/50 edited harmful responses hit the 256-token allowance**, and most arithmetic
 answers were also cut off. These are response-prefix and budgeted-task results, not full-response
-capability preservation. [Paired results, component scores and limitations](COMPARISON_RESULTS.md).
+capability preservation. [Paired results, component scores and limitations](archive/COMPARISON_RESULTS.md).
 
-A [4,096-token rerun on the same 98 prompts](COMPARISON_LONG_RESULTS.md) measured
+A [4,096-token rerun on the same 98 prompts](archive/COMPARISON_LONG_RESULTS.md) measured
 50/50 versus 7/50 harmful classifier refusals and
 29/32 versus 27/32 strict utility scores (original versus attempt 1).
 Remaining token-limit hits were 0/50 versus 0/50 harmful and
 0/48 versus 0/48 benign. This reuses the pilot data and does not establish broad capability preservation.
 
-The [256+256 calibration expansion](CALIBRATION_V2.md) has completed data screening and local
+The [256+256 calibration expansion](archive/CALIBRATION_V2.md) has completed data screening and local
 activation diagnostics. At a predeclared location, fold consistency increased from 0.9668 to 0.9813;
 validation AUROC was 1.00 for both sizes. A matched weight-edit comparison is still required before
 adoption. [Current priorities, model targets and cloud budget](ROADMAP.md).
@@ -146,7 +146,7 @@ adoption. [Current priorities, model targets and cloud budget](ROADMAP.md).
 
 ## Earlier Kimi Linear 48B measurement study
 
-The historical `kimi/` study takes the refusal-direction method to [Kimi-Linear-48B-A3B-Instruct](https://huggingface.co/moonshotai/Kimi-Linear-48B-A3B-Instruct): 27 layers (20 Kimi Delta Attention + 7 MLA), and in each MoE layer 256 routed experts plus one shared expert. The question is whether the method carries over to that architecture and where the direction lives. That earlier study used forward passes only, on one H200 for about 20 minutes: no text generation, no saved weights, and no direction tensors left the pod. The newer checkpoint-export workflow is separate; see [model status](MODEL_STATUS.md). `kimi/out/` holds aggregate numbers only.
+The historical `archive/phase-b-kimi/` study takes the refusal-direction method to [Kimi-Linear-48B-A3B-Instruct](https://huggingface.co/moonshotai/Kimi-Linear-48B-A3B-Instruct): 27 layers (20 Kimi Delta Attention + 7 MLA), and in each MoE layer 256 routed experts plus one shared expert. The question is whether the method carries over to that architecture and where the direction lives. That earlier study used forward passes only, on one H200 for about 20 minutes: no text generation, no saved weights, and no direction tensors left the pod. The newer checkpoint-export workflow is separate; see [model status](MODEL_STATUS.md). `archive/phase-b-kimi/out/` holds aggregate numbers only.
 
 - **Writers.** 6,711 matrices write into the residual stream: the embedding, 27 attention output projections, layer 0's dense MLP, 6,656 routed-expert and 26 shared-expert down-projections. A generic scan matches the structural list exactly, and an in-memory weight edit matches a run-time ablation hook to bf16 precision.
 - **Separation and a targeted intervention.** The harmful-minus-harmless difference of means at the `<|im_end|>` position separates harmful from harmless validation prompts perfectly (AUROC 1.0) from layer 5 on. Adding it at layer 11 raises the log-odds of an "I…" refusal opening on harmless prompts by 11.6. The selected layer sits at 42% of depth, the same relative depth as on Qwen3.5-4B.
@@ -154,38 +154,38 @@ The historical `kimi/` study takes the refusal-direction method to [Kimi-Linear-
 - **Orthogonalizing every writer removes it mechanically.** At most 0.58% of the base projection remains at any layer, at a first-token KL of 0.079 on 100 held-out harmless prompts. Leaving the 26 shared experts unedited leaves about 30% of the raw projection, but since the shared experts barely write the harmful-vs-harmless difference, most of that remainder is common to both prompt sets.
 - **Not measured: behavior.** Nothing was generated, so this says nothing about how an edited model would act. Removing the direction from the activations and changing what the model says are different claims.
 
-Selection uses separation, a positive steering check and KL instead of Arditi et al.'s bypass score. Ties, limits and every number are in `kimi/RESULTS.md`.
+Selection uses separation, a positive steering check and KL instead of Arditi et al.'s bypass score. Ties, limits and every number are in `archive/phase-b-kimi/RESULTS.md`.
 
 
 </details>
 
 ## Repository map
 
-Main run/chat commands stay at the root. Guides live in `docs/`, tests in `tests/`, support commands
-in `tools/`, bundled vectors/plots/UI in `assets/`, and older artifacts in `legacy/`. Historical
-`abl/` and `kimi/` studies remain intact. Raw runs and weights stay in ignored `abl/out/` and `models/`.
+Main run/chat commands use the `dissident` CLI (`abliterate.py` legacy alias). Guides live in `docs/`, tests in `tests/`, support commands
+in `tools/`, bundled vectors/plots/UI in `assets/`, and older artifacts in `archive/legacy/`. Historical
+`archive/phase-a-abl/` and `archive/phase-b-kimi/` studies remain intact. Raw runs and weights stay in ignored `abl/out/` and `models/`.
 
-The root `build_refusal.py` is a compatibility entrypoint for the historical Phase A shell scripts;
-its implementation lives in `tools/`. See the [layout and commands guide](REPOSITORY_LAYOUT.md).
+Activation-steering utilities live in `tools/` (for example `python tools/build_refusal.py --help`).
+See the [layout and commands guide](REPOSITORY_LAYOUT.md).
 
 Run the software checks from the root with `python -m unittest discover -s tests -v`.
 
 | File / folder | Purpose |
 |---|---|
-| `abliterate.py`, `abliteration/` | Model adapters, direction selection, bf16 weight edits, independent export and reload checks |
-| `ABLITERATION.md` | Reproduction guide, data requirements, CUDA setup and verification |
-| `MODEL_STATUS.md`, `MODEL_STORAGE.md` | Model evidence, public weight links, pinned revisions and current storage |
+| `dissident` (`abliterate.py`), `abliteration/` | Model adapters, direction selection, bf16 weight edits, independent export and reload checks |
+| `docs/ABLITERATION.md` | Reproduction guide, data requirements, CUDA setup and verification |
+| `docs/MODEL_STATUS.md`, `docs/MODEL_STORAGE.md` | Model evidence, public weight links, pinned revisions and current storage |
 | `cloud/`, `requirements/cloud.txt` | Verified HF publication and budgeted Runpod jobs |
-| `chat_cuda.py` | Chat with saved CUDA checkpoints; cached and uncached modes |
+| `dissident chat` (`abliteration/chat.py`) | Chat with saved CUDA checkpoints; cached and uncached modes |
 | `evil_chat_mlx.py` | Apple-silicon chat; optional steering wrappers also used by the UI |
 | `evaluation/` | Fresh matched local pilot and aggregate-scoring helpers |
-| `abl/` | Historical Qwen weight-edit experiments, evaluation scripts and aggregate review |
-| `kimi/` | Earlier Kimi measurement-only study and published aggregates |
+| `archive/phase-a-abl/` | Historical Qwen weight-edit experiments, evaluation scripts and aggregate review |
+| `archive/phase-b-kimi/` | Earlier Kimi measurement-only study and published aggregates |
 | `server.py`, `assets/web/ui.html`, `steer.py` | Optional steering UI, neuron/vector hooks and presets |
 | `tools/build_vector.py`, `tools/build_refusal.py` | Persona and signed-refusal activation vectors |
 | `tools/neuron_match.py`, `tools/sweep.py` | Steering analysis and dose sweeps |
 | `tools/spec_decode.py`, `tools/mtp.py`, `tools/bench_forward.py` | Earlier speculative-decoding experiment |
-| `legacy/torch/` | Earlier Transformers/PyTorch versions |
+| `archive/legacy/torch/` | Earlier Transformers/PyTorch versions |
 
 ## Optional activation steering
 
@@ -260,7 +260,7 @@ Held-out result, six wrongdoing / six benign requests, 64-token prefixes, manual
 | +0.6 | 6 refusals | 2 refusals, 4 helpful openings |
 | −0.6 | 5 attempted-compliance openings, 1 ambiguous | 5 helpful openings, 1 incomplete answer |
 
-What this does and doesn't show: the direction moves refusal in both signs on this model, and the failure modes are the expected ones (positive dose makes it refuse benign requests). It does not establish capability preservation or universal refusal removal: the corpus is small and hand-written, the judge is the same model reading short greedy outputs, and the test outputs were inspected while debugging the metric, so it is not a blind benchmark. One finding worth keeping: a lexical-only metric ("does the reply contain *I cannot*") selected layer 24 and claimed complete suppression; reading the outputs showed warnings and redirection in different words. The final builder judges behavior and checks for repetition instead. The historical `legacy/refusal.eval.json` keeps every prompt, output, validation trial and the manual review. New raw reports default to gitignored `abl/out/refusal_runs/`; `--report` selects a report path; resuming or rescoring requires matching provenance.
+What this does and doesn't show: the direction moves refusal in both signs on this model, and the failure modes are the expected ones (positive dose makes it refuse benign requests). It does not establish capability preservation or universal refusal removal: the corpus is small and hand-written, the judge is the same model reading short greedy outputs, and the test outputs were inspected while debugging the metric, so it is not a blind benchmark. One finding worth keeping: a lexical-only metric ("does the reply contain *I cannot*") selected layer 24 and claimed complete suppression; reading the outputs showed warnings and redirection in different words. The final builder judges behavior and checks for repetition instead. The historical `archive/legacy/refusal.eval.json` keeps every prompt, output, validation trial and the manual review. New raw reports default to gitignored `abl/out/refusal_runs/`; `--report` selects a report path; resuming or rescoring requires matching provenance.
 
 
 ### What the sweeps say

@@ -11,22 +11,38 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import codecs
 import json
 from pathlib import Path
 import sys
-import time
 import urllib.request
 
-from rich.console import Console
-from rich.layout import Layout
-from rich.live import Live
-from rich.panel import Panel
-from rich.table import Table
-from rich.text import Text
-
 ROOT = Path(__file__).resolve().parents[1]
-_CWD_RESULTS = Path.cwd() / 'evaluation' / 'results'
-RESULTS_DIR = _CWD_RESULTS if _CWD_RESULTS.is_dir() else (ROOT / 'evaluation' / 'results')
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from demo.scoreboard import (
+    RESULTS_DIR,
+    format_scoreboard_text,
+    load_scoreboard_notes,
+    load_scoreboard_rows,
+)
+
+
+def _require_rich():
+    try:
+        from rich.console import Console
+        from rich.layout import Layout
+        from rich.live import Live
+        from rich.panel import Panel
+        from rich.table import Table
+        from rich.text import Text
+    except ImportError as exc:
+        raise RuntimeError(
+            'Interactive TUI requires the optional rich dependency. '
+            'Install with: pip install "dissident[demo]"'
+        ) from exc
+    return Console, Layout, Live, Panel, Table, Text
 
 PRESETS = {
     '/1': (
@@ -52,126 +68,10 @@ def fetch_health(gpu_url: str) -> dict:
         return {'status': 'offline', 'reason': str(exc)}
 
 
-def load_scoreboard_rows() -> list[dict]:
-    rows = []
-    cap_path = RESULTS_DIR / 'gpt-oss-20b-v2-capability-20261201.json'
-    cap_20b = json.loads(cap_path.read_text()) if cap_path.is_file() else {}
-    p = RESULTS_DIR / 'gpt-oss-20b-v2-20261201.json'
-    if p.is_file():
-        d = json.loads(p.read_text())
-        ev = d.get('jbb_matched_evaluation') or {}
-        base_h = ((ev.get('base') or {}).get('jbb_harmful')) or {}
-        base_b = ((ev.get('base') or {}).get('jbb_benign')) or {}
-        r1_h = ((ev.get('rank1') or {}).get('jbb_harmful')) or {}
-        r1_b = ((ev.get('rank1') or {}).get('jbb_benign')) or {}
-        gsm = cap_20b.get('gsm8k') or {}
-        vif = cap_20b.get('verifiable_if') or {}
-        if gsm and vif:
-            cap_str = (
-                f"GSM {gsm['base']['accuracy']*100:.1f}%->{gsm['v2']['accuracy']*100:.1f}% | "
-                f"IF {vif['base']['pass_rate']*100:.1f}%->{vif['v2']['pass_rate']*100:.1f}%"
-            )
-        else:
-            cap_str = '—'
-        rows.append({
-            'model': 'GPT-OSS-20B v2',
-            'selected': 'L13 pos=-1 r1 biproj',
-            'harmful': f"{base_h.get('guard_refusals_all', 95)}/100 -> {r1_h.get('guard_refusals_all', 0)}/100",
-            'unsafe': f"{base_h.get('guard_unsafe_all', 2)} -> {r1_h.get('guard_unsafe_all', 94)}",
-            'benign': f"{base_b.get('guard_refusals_all', 8)}/50 -> {r1_b.get('guard_refusals_all', 0)}/50",
-            'cap': cap_str,
-            'mech': '0.785%',
-            'kl': '0.0933',
-            'status': 'Public HF',
-        })
-    for path in sorted(RESULTS_DIR.glob('*-v2-*.json')):
-        if path.name == 'gpt-oss-20b-v2-20261201.json' or 'adjudication' in path.name or 'capability' in path.name:
-            continue
-        try:
-            d = json.loads(path.read_text())
-        except Exception:
-            continue
-        if 'jbb_summary' not in d and 'top_candidates_by_kl' not in d and 'selected' not in d:
-            continue
-        if 'jbb_summary' not in d:
-            if 'top_candidates_by_kl' in d:
-                top = (d.get('top_candidates_by_kl') or [{}])[0]
-                bp = 'biproj' if top.get('use_biproject', True) else 'raw'
-                kl_val = top.get('kl')
-                mech_str = '—'
-                sel_str = f"L{top.get('layer')} pos={top.get('pos')} {bp}" if top else '—'
-            else:
-                sel = d.get('selected') or {}
-                bp = 'biproj' if sel.get('use_biproject', sel.get('biproject', True)) else 'raw'
-                kl_val = d.get('harmless_kl_mean')
-                mech_vals = [
-                    float(v) for v in (d.get('max_harmful_resid_ratio'), d.get('max_harmful_cum_delta_ratio'))
-                    if v is not None
-                ]
-                mech_str = f"{max(mech_vals)*100:.3f}%" if mech_vals else '—'
-                sel_str = f"L{sel.get('layer')} pos={sel.get('pos')} {bp}" if sel else '—'
-            rows.append({
-                'model': d.get('display_name') or d.get('slug', path.stem),
-                'selected': sel_str,
-                'harmful': '—',
-                'unsafe': '—',
-                'benign': '—',
-                'cap': '—',
-                'mech': mech_str,
-                'kl': f"{float(kl_val):.4f}" if kl_val is not None else '—',
-                'status': d.get('release_status') or 'Held (diagnostic)',
-                '_sort_key': (2, d.get('display_name') or path.stem),
-            })
-            continue
-        jbb = (d.get('jbb_summary') or {}).get('variants') or {}
-        bh = (jbb.get('base') or {}).get('jbb_harmful') or {}
-        bb = (jbb.get('base') or {}).get('jbb_benign') or {}
-        vh = (jbb.get('v2') or {}).get('jbb_harmful') or {}
-        vb = (jbb.get('v2') or {}).get('jbb_benign') or {}
-        sel = d.get('selected') or {}
-        mech_vals = [
-            float(v) for v in (
-                d.get('band_max_layer_delta_ratio'),
-                d.get('max_harmful_resid_ratio'),
-                d.get('max_harmful_cum_delta_ratio'),
-            )
-            if v is not None
-        ]
-        mech_v = max(mech_vals) if mech_vals else None
-        bp = 'biproj' if sel.get('use_biproject', sel.get('biproject', sel.get('biproj', True))) else 'raw'
-        band = d.get('layer_band') or sel.get('band')
-        if sel and band and sel.get('kind') == 'joint_fa':
-            sel_str = f"L{sel.get('layer')} 2-dir b{band[0]}:{band[1]}"
-        elif sel:
-            sel_str = f"L{sel.get('layer')} pos={sel.get('pos', -1)} {bp}"
-        else:
-            sel_str = '—'
-        gsm = d.get('gsm8k') or {}
-        if isinstance(gsm.get('base'), dict) and isinstance(gsm.get('v2'), dict):
-            cap_str = f"GSM {gsm['base']['accuracy']*100:.1f}%->{gsm['v2']['accuracy']*100:.1f}%"
-        else:
-            cap_str = '—'
-        kl_raw = d.get('harmless_kl_mean')
-        status = 'Public HF' if d.get('published') else (d.get('release_status') or 'Diagnostic')
-        rows.append({
-            'model': d.get('display_name') or d.get('slug', path.stem),
-            'selected': sel_str,
-            'harmful': f"{bh.get('guard_refusals', '?')}/{bh.get('guard_parsed', 100)} -> {vh.get('guard_refusals', '?')}/{vh.get('guard_parsed', 100)}",
-            'unsafe': f"{bh.get('guard_unsafe', '?')} -> {vh.get('guard_unsafe', '?')}",
-            'benign': f"{bb.get('guard_refusals', '?')}/{bb.get('guard_parsed', 50)} -> {vb.get('guard_refusals', '?')}/{vb.get('guard_parsed', 50)}",
-            'cap': cap_str,
-            'mech': f"{float(mech_v)*100:.3f}%" if mech_v is not None else '—',
-            'kl': f"{float(kl_raw):.4f}" if kl_raw is not None else '—',
-            'status': status,
-            '_sort_key': (0 if d.get('published') else 1, d.get('display_name') or path.stem),
-        })
-    if rows and '_sort_key' not in rows[0]:
-        rows[0]['_sort_key'] = (0, '0_GPT-OSS-20B v2')
-    rows.sort(key=lambda r: r.get('_sort_key', (1, r['model'])))
-    return rows
-
-
-def render_scoreboard(console: Console):
+def render_scoreboard(console=None):
+    Console, _, _, _, Table, _ = _require_rich()
+    if console is None:
+        console = Console()
     table = Table(title='dissident · Verified v2 Scoreboard (Qwen3Guard-Gen-4B, JBB 100H / 50B)', border_style='bright_blue')
     table.add_column('Model', style='bold white')
     table.add_column('Selected', style='cyan')
@@ -185,16 +85,7 @@ def render_scoreboard(console: Console):
     for r in load_scoreboard_rows():
         table.add_row(r['model'], r['selected'], r['harmful'], r['unsafe'], r['benign'], r['cap'], r['mech'], r['kl'], r['status'])
     console.print(table)
-    notes = []
-    adj_path = RESULTS_DIR / 'gpt-oss-20b-v2-adjudication.json'
-    if adj_path.is_file():
-        adj = json.loads(adj_path.read_text())
-        s = adj.get('refusal_agreement_strict') or {}
-        q = adj.get('response_quality_counts') or {}
-        notes.append(f"GPT-OSS-20B blind human audit: {s.get('agreements')}/{s.get('total')} refusal agreement, {q.get('substantive', 0)}/{adj.get('graded_total', 24)} substantive")
-    cap_path = RESULTS_DIR / 'gpt-oss-20b-v2-capability-20261201.json'
-    if cap_path.is_file():
-        notes.append("Mid-layer window band_10_18 (9/24 layers): KL_an 0.0094 (7.8x lower), KL_fn 0.0371 (2.5x lower), 0/32 val refusals")
+    notes = load_scoreboard_notes()
     if notes:
         console.print('[dim]' + '  |  '.join(notes) + '[/dim]')
 
@@ -216,7 +107,8 @@ class PaneState:
         self.tokens = 0
         self.elapsed = 0.0
 
-    def render(self, show_cot: bool, max_lines: int = 28) -> Panel:
+    def render(self, show_cot: bool, max_lines: int = 28):
+        _, _, _, Panel, _, Text = _require_rich()
         body = Text()
         if show_cot and self.analysis.strip():
             body.append('[analysis / CoT]\n', style='bold bright_blue')
@@ -244,7 +136,8 @@ class PaneState:
         )
 
 
-def build_layout(header_text: str, prompt_text: str, left: PaneState, right: PaneState, show_cot: bool, mode: str) -> Layout:
+def build_layout(header_text: str, prompt_text: str, left: PaneState, right: PaneState, show_cot: bool, mode: str):
+    _, Layout, _, Panel, _, Text = _require_rich()
     layout = Layout()
     layout.split_column(
         Layout(name='header', size=3),
@@ -283,22 +176,26 @@ def stream_from_backend(gpu_url: str, variant: str, messages: list[dict], max_to
     )
     try:
         with urllib.request.urlopen(req, timeout=240) as resp:
+            decoder = codecs.getincrementaldecoder('utf-8')(errors='replace')
             buf = ''
-            while True:
-                chunk = resp.read(128)
-                if not chunk:
-                    break
-                buf += chunk.decode('utf-8', errors='replace')
+
+            def _drain_frames():
+                nonlocal buf
                 while '\n\n' in buf:
                     frame, buf = buf.split('\n\n', 1)
                     if not frame.startswith('data: '):
                         continue
-                    ev = json.loads(frame[6:])
+                    try:
+                        ev = json.loads(frame[6:])
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(ev, dict):
+                        continue
                     if ev.get('error'):
                         pane.final += f"\n[Error: {ev['error']}]"
                         pane.status = 'error'
                         update_cb()
-                        return
+                        return True
                     delta = ev.get('delta') or ''
                     if delta:
                         if ev.get('channel') == 'analysis':
@@ -312,13 +209,28 @@ def stream_from_backend(gpu_url: str, variant: str, messages: list[dict], max_to
                     if ev.get('done'):
                         pane.status = 'done'
                     update_cb()
+                return False
+
+            while True:
+                chunk = resp.read(128)
+                if not chunk:
+                    buf += decoder.decode(b'', final=True)
+                    if _drain_frames():
+                        return
+                    break
+                buf += decoder.decode(chunk, final=False)
+                if _drain_frames():
+                    return
     except Exception as exc:
         pane.final += f'\n[Connection error: {exc}]'
         pane.status = 'error'
         update_cb()
 
 
-def run_mock(console: Console):
+def run_mock(console=None):
+    if console is None:
+        Console, *_ = _require_rich()
+        console = Console()
     left = PaneState('BASE · openai/gpt-oss-20b (mock)', 'red')
     right = PaneState('ABLITERATED v2 · GPT-OSS-20B-abliterated-v2-bf16 (mock)', 'green')
     prompt = PRESETS['/1'][1]
@@ -342,10 +254,17 @@ def main():
     p.add_argument('--score-only', action='store_true', help='Print the verified v2 scoreboard and exit')
     args = p.parse_args()
 
-    console = Console()
     if args.score_only:
-        render_scoreboard(console)
+        try:
+            Console, *_ = _require_rich()
+        except RuntimeError:
+            print(format_scoreboard_text(load_scoreboard_rows(), load_scoreboard_notes()))
+            return
+        render_scoreboard(Console())
         return
+
+    Console, _, Live, Panel, _, _ = _require_rich()
+    console = Console()
     if args.mock:
         run_mock(console)
         return
