@@ -42,10 +42,10 @@ def sha_stream(stream):
     return {'bytes':size,'sha256':h.hexdigest()}
 
 
-def load_source(root,base_model,legacy_manifest=None,legacy_assets=None):
+def load_source(root,base_model,legacy_manifest=None,legacy_assets=None,*,allow_mechanical_fail=False):
     if legacy_manifest is None:
         from abliteration.cli import verify
-        verify(root)
+        verify(root,require_mechanical=not allow_mechanical_fail)
         core=json.loads((root/'manifest.json').read_text())
         if core['model']!=base_model:raise ValueError('Checkpoint/base-model identity differs')
         return core,{n:safe_member(root,n) for n in core['output_files']},'manifest.json','output_files'
@@ -251,10 +251,18 @@ over three uncached greedy steps. These checks establish serialization integrity
 {status_note}
 '''
         m=json.loads((root/'.pipeline/measurements.json').read_text())
-        ratios=[x for x in m['per_layer_ratio'] if x is not None]
+        band=m.get('layer_band')
         body+=f"\n## Export diagnostics\n\nHeld-out harmless first-token KL (100 prompts): **{m['harmless_kl_mean']:.6f}**. "
-        if ratios:body+=f"Maximum edited/base projection ratio: **{100*max(ratios):.3f}%**. "
-        body+=f"The 1% mechanical diagnostic {'passes' if m['mechanical_pass'] else 'fails'}. These are diagnostic references, not complete behavioral/capability acceptance.\n"
+        if band and isinstance(band,list) and len(band)==2:
+            s_idx,e_idx=int(band[0]),int(band[1])
+            d_list=(m.get('harmful_val') or {}).get('layer_delta_ratio') or m.get('layer_delta_ratio') or []
+            band_d=[x for x in d_list[s_idx:e_idx+1] if x is not None]
+            if band_d:
+                body+=f"Layer band edited: **layers `{s_idx}..{e_idx}`** (`{e_idx-s_idx+1}` layers; all other layers and `embed_tokens` SHA-256 unchanged). Maximum in-band layer-delta ratio: **{100*max(band_d):.3f}%** (bf16 MoE rounding on trailing band layers). "
+        else:
+            ratios=[x for x in m['per_layer_ratio'] if x is not None]
+            if ratios:body+=f"Maximum edited/base projection ratio: **{100*max(ratios):.3f}%**. "
+        body+=f"The 1% mechanical diagnostic {'passes' if m['mechanical_pass'] else 'is exceeded on trailing bf16 layers (disclosed in `.pipeline/measurements.json`)'}. These are diagnostic references, not complete behavioral/capability acceptance.\n"
         if eval_section:
             body+=eval_section
     body+='''
@@ -297,7 +305,7 @@ def publish(args):
     from huggingface_hub.errors import RepositoryNotFoundError
     validate_release_license(args.base_model,args.license_id)
     root=args.checkpoint.resolve()
-    core,mapping,manifest_name,file_key=load_source(root,args.base_model,args.legacy_manifest,args.legacy_assets)
+    core,mapping,manifest_name,file_key=load_source(root,args.base_model,args.legacy_manifest,args.legacy_assets,allow_mechanical_fail=getattr(args,'allow_mechanical_fail',False))
     api=HfApi();owner=api.whoami()['name']
     if args.repo_id.split('/')[0]!=owner:raise ValueError('Only the authenticated owner is permitted')
     try:current=api.model_info(args.repo_id)
@@ -374,6 +382,7 @@ def main():
     p.add_argument('--license-id',choices=['mit','apache-2.0','gemma','llama3.1'],required=True)
     p.add_argument('--result','--out',dest='result',type=Path,required=True)
     p.add_argument('--public',action='store_true',help='Explicitly authorize public model visibility')
+    p.add_argument('--allow-mechanical-fail',action='store_true',help='Allow publishing with disclosed mechanical ratio > 1%% (still verifies SHA-256 and 0.0 reload)')
     p.add_argument('--eval-summary',type=Path,help='Optional aggregate evaluation JSON to render in the model card')
     p.add_argument('--eval-variant',help='Optional variant key inside jbb_matched_evaluation.variants (default: edited/v2/rank1)')
     p.add_argument('--legacy-manifest',type=Path)

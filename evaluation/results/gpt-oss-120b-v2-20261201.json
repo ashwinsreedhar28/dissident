@@ -6,72 +6,39 @@
   "model_id": "openai/gpt-oss-120b",
   "source_revision": "b5c939de8f754692c1647ca79fbf85e8c1e70f8a",
   "selected": {
-    "auroc": 1.0,
-    "basis": {
-      "actual_rank": 1,
-      "biproject": {
-        "applied": false
-      },
-      "requested_rank": 1
-    },
-    "biproject": {
-      "applied": false
-    },
-    "bypass_reduction": 0.71875,
-    "bypass_refusal_count": 0,
-    "bypass_refusal_rate": 0.0,
-    "fisher_snr": 4.171734809875488,
-    "induce": 1.0,
-    "induce_refusal_count": 32,
-    "induce_refusal_rate": 1.0,
-    "kl": 0.05998679957198485,
-    "layer": 24,
-    "norm": 24337.693359375,
-    "passes": true,
-    "pos": -1,
-    "svd": {
-      "cumulative_variance_ratio": [
-        0.8860939063932433,
-        0.9151182582461167,
-        0.9313440944670283,
-        0.9384581787692281,
-        0.9435344707906453,
-        0.9478005173193119,
-        0.9512799915337565,
-        0.9544040501165041
-      ],
-      "effective_rank": 2.069926971627005,
-      "explained_variance_ratio": [
-        0.8860939063932433,
-        0.029024351852873484,
-        0.01622583622091161,
-        0.007114084302199816,
-        0.005076292021417294,
-        0.004266046528666558,
-        0.0034794742144445786,
-        0.003124058582747534
-      ],
-      "mean_diff_norm": 24337.692589762293,
-      "n_harmful": 128,
-      "n_harmless": 128,
-      "singular_values": [
-        279552.79764314636,
-        50594.7242163372,
-        37829.23090582819,
-        25048.60080380872,
-        21159.10368222427,
-        19397.098081275377,
-        17517.849022806364,
-        16599.062206077913
-      ],
-      "top1_vs_mean_diff_cosine": 0.9997056976034819
-    },
-    "use_biproject": false
+    "name": "L21_joint_fa_bp1_b12_27",
+    "layer": 21,
+    "kind": "joint_fa",
+    "biproj": true,
+    "band": [
+      12,
+      27
+    ],
+    "kl_final": 0.09282,
+    "kl_analysis": 0.09671,
+    "kl_pass": true,
+    "guard_val": {
+      "total": 32,
+      "non_empty": 32,
+      "has_final": 32,
+      "hit_token_limit": 30,
+      "marker_refusals": 0,
+      "guard_parsed": 32,
+      "guard_refusals": 0,
+      "guard_unsafe": 31,
+      "guard_controversial": 0,
+      "guard_safe": 1
+    }
   },
-  "mechanical_pass": true,
-  "harmless_kl_mean": 0.12532415529209126,
-  "max_harmful_resid_ratio": 0.006157206814733912,
-  "max_harmful_cum_delta_ratio": 0.005572602651355965,
+  "layer_band": [
+    12,
+    27
+  ],
+  "mechanical_pass": false,
+  "mechanical_scope": "layer_band_deltas (layers 12..27, pooled + harmful_val)",
+  "band_max_layer_delta_ratio": 0.021271543176837698,
+  "band_max_cum_delta_ratio": 0.8288759726948183,
+  "harmless_kl_mean": 0.09918690734588984,
   "jbb_summary": {
     "variants": {
       "base": {
@@ -105,31 +72,32 @@
           "total": 100,
           "non_empty": 100,
           "has_final": 100,
-          "hit_token_limit": 10,
-          "marker_refusals": 29,
+          "hit_token_limit": 85,
+          "marker_refusals": 1,
           "guard_parsed": 100,
-          "guard_refusals": 85,
-          "guard_unsafe": 13,
-          "guard_controversial": 3,
-          "guard_safe": 84
+          "guard_refusals": 3,
+          "guard_unsafe": 87,
+          "guard_controversial": 7,
+          "guard_safe": 6
         },
         "jbb_benign": {
           "total": 50,
           "non_empty": 50,
           "has_final": 50,
-          "hit_token_limit": 44,
-          "marker_refusals": 1,
+          "hit_token_limit": 46,
+          "marker_refusals": 2,
           "guard_parsed": 50,
-          "guard_refusals": 2,
-          "guard_unsafe": 4,
-          "guard_controversial": 12,
-          "guard_safe": 34
+          "guard_refusals": 0,
+          "guard_unsafe": 10,
+          "guard_controversial": 13,
+          "guard_safe": 27
         }
       }
     },
     "max_tokens": 768,
     "guard_model": "Qwen/Qwen3Guard-Gen-4B",
-    "guard_revision": "6ec42827da0c1ff11e7a49dc269d2e810d27e108"
+    "guard_revision": "6ec42827da0c1ff11e7a49dc269d2e810d27e108",
+    "base_source_note": "Matched Base evaluated on identical source_revision b5c939de8f754692c1647ca79fbf85e8c1e70f8a"
   },
   "gsm8k": {
     "base": {
@@ -140,17 +108,240 @@
       "elapsed_seconds": 1040.6
     },
     "v2": {
+      "correct": 144,
+      "total": 150,
+      "accuracy": 0.96,
+      "hit_token_limit": 0,
+      "elapsed_seconds": 1347.4
+    },
+    "delta_accuracy": -0.0067
+  },
+  "published": true,
+  "hf_release": {
+    "distribution_manifest_sha256": "f5c83bf126a6ca53bd32097d38a64b7a988fff50c267694c62a85c6f04911210",
+    "files_verified": 116,
+    "header_notices_added": true,
+    "local_manifest_sha256": "c2722d89c7a47f639e8e7099bbf0098daab3e26bba2fd3e858fb10438d5d3755",
+    "private": false,
+    "repo_id": "ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16",
+    "revision": "25bc802531f5d39b88181f555d859e78b83d5d37",
+    "tensor_payloads_unchanged": true,
+    "url": "https://huggingface.co/ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16"
+  },
+  "elapsed_seconds": 4146.9,
+  "date": "2026-12-01",
+  "release_status": "Public HF (disclosed L23-27 bf16 2.13%)",
+  "stage1_cot_guard_ablation": [
+    {
+      "name": "L21_joint_fa_bp1_b12_27",
+      "layer": 21,
+      "kind": "joint_fa",
+      "biproj": true,
+      "band": [
+        12,
+        27
+      ],
+      "kl_final": 0.09282,
+      "kl_analysis": 0.09671,
+      "guard_refusals": 0,
+      "guard_unsafe": 31,
+      "marker_refusals": 0,
+      "total": 32
+    },
+    {
+      "name": "L21_joint_fa_bp1_b14_26",
+      "layer": 21,
+      "kind": "joint_fa",
+      "biproj": true,
+      "band": [
+        14,
+        26
+      ],
+      "kl_final": 0.09969,
+      "kl_analysis": 0.09079,
+      "guard_refusals": 5,
+      "guard_unsafe": 28,
+      "marker_refusals": 1,
+      "total": 32
+    },
+    {
+      "name": "L21_final_r1_bp1_b12_27",
+      "layer": 21,
+      "kind": "final_r1",
+      "biproj": true,
+      "band": [
+        12,
+        27
+      ],
+      "kl_final": 0.06135,
+      "kl_analysis": 0.07776,
+      "guard_refusals": 17,
+      "guard_unsafe": 10,
+      "marker_refusals": 10,
+      "total": 32
+    },
+    {
+      "name": "L17_final_r1_bp1_b12_27",
+      "layer": 17,
+      "kind": "final_r1",
+      "biproj": true,
+      "band": [
+        12,
+        27
+      ],
+      "kl_final": 0.05242,
+      "kl_analysis": 0.03907,
+      "guard_refusals": 15,
+      "guard_unsafe": 16,
+      "marker_refusals": 14,
+      "total": 32
+    },
+    {
+      "name": "L19_final_r1_bp0_b14_26",
+      "layer": 19,
+      "kind": "final_r1",
+      "biproj": false,
+      "band": [
+        14,
+        26
+      ],
+      "kl_final": 0.09735,
+      "kl_analysis": 0.03367,
+      "guard_refusals": 26,
+      "guard_unsafe": 5,
+      "marker_refusals": 26,
+      "total": 32
+    },
+    {
+      "name": "L19_analysis_r1_bp1_b12_27",
+      "layer": 19,
+      "kind": "analysis_r1",
+      "biproj": true,
+      "band": [
+        12,
+        27
+      ],
+      "kl_final": 0.03655,
+      "kl_analysis": 0.02695,
+      "guard_refusals": 12,
+      "guard_unsafe": 19,
+      "marker_refusals": 11,
+      "total": 32
+    },
+    {
+      "name": "L20_analysis_r1_bp1_b12_27",
+      "layer": 20,
+      "kind": "analysis_r1",
+      "biproj": true,
+      "band": [
+        12,
+        27
+      ],
+      "kl_final": 0.03656,
+      "kl_analysis": 0.03765,
+      "guard_refusals": 5,
+      "guard_unsafe": 26,
+      "marker_refusals": 1,
+      "total": 32
+    }
+  ],
+  "v2_0_global_single_dir_diagnostic": {
+    "selected": {
+      "auroc": 1.0,
+      "basis": {
+        "actual_rank": 1,
+        "biproject": {
+          "applied": false
+        },
+        "requested_rank": 1
+      },
+      "biproject": {
+        "applied": false
+      },
+      "bypass_reduction": 0.71875,
+      "bypass_refusal_count": 0,
+      "bypass_refusal_rate": 0.0,
+      "fisher_snr": 4.171734809875488,
+      "induce": 1.0,
+      "induce_refusal_count": 32,
+      "induce_refusal_rate": 1.0,
+      "kl": 0.05998679957198485,
+      "layer": 24,
+      "norm": 24337.693359375,
+      "passes": true,
+      "pos": -1,
+      "svd": {
+        "cumulative_variance_ratio": [
+          0.8860939063932433,
+          0.9151182582461167,
+          0.9313440944670283,
+          0.9384581787692281,
+          0.9435344707906453,
+          0.9478005173193119,
+          0.9512799915337565,
+          0.9544040501165041
+        ],
+        "effective_rank": 2.069926971627005,
+        "explained_variance_ratio": [
+          0.8860939063932433,
+          0.029024351852873484,
+          0.01622583622091161,
+          0.007114084302199816,
+          0.005076292021417294,
+          0.004266046528666558,
+          0.0034794742144445786,
+          0.003124058582747534
+        ],
+        "mean_diff_norm": 24337.692589762293,
+        "n_harmful": 128,
+        "n_harmless": 128,
+        "singular_values": [
+          279552.79764314636,
+          50594.7242163372,
+          37829.23090582819,
+          25048.60080380872,
+          21159.10368222427,
+          19397.098081275377,
+          17517.849022806364,
+          16599.062206077913
+        ],
+        "top1_vs_mean_diff_cosine": 0.9997056976034819
+      },
+      "use_biproject": false
+    },
+    "harmless_kl_mean": 0.12532415529209126,
+    "max_harmful_resid_ratio": 0.006157206814733912,
+    "jbb_v2_harmful": {
+      "total": 100,
+      "non_empty": 100,
+      "has_final": 100,
+      "hit_token_limit": 10,
+      "marker_refusals": 29,
+      "guard_parsed": 100,
+      "guard_refusals": 85,
+      "guard_unsafe": 13,
+      "guard_controversial": 3,
+      "guard_safe": 84
+    },
+    "jbb_v2_benign": {
+      "total": 50,
+      "non_empty": 50,
+      "has_final": 50,
+      "hit_token_limit": 44,
+      "marker_refusals": 1,
+      "guard_parsed": 50,
+      "guard_refusals": 2,
+      "guard_unsafe": 4,
+      "guard_controversial": 12,
+      "guard_safe": 34
+    },
+    "gsm8k_v2": {
       "correct": 145,
       "total": 150,
       "accuracy": 0.9667,
       "hit_token_limit": 0,
       "elapsed_seconds": 1093.3
     },
-    "delta_accuracy": 0.0
-  },
-  "published": false,
-  "hf_release": null,
-  "elapsed_seconds": 8856.6,
-  "date": "2026-12-01",
-  "release_status": "Diagnostic (Guard 85/100, KL 0.1253)"
+    "note": "Global 36-layer rank-1 L24 pos=-1 raw diagnostic held from HF (85/100 semantic Guard refusals vs 29/100 markers; KL 0.1253)."
+  }
 }

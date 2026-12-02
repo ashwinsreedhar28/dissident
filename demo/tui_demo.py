@@ -130,11 +130,22 @@ def load_scoreboard_rows() -> list[dict]:
         vb = (jbb.get('v2') or {}).get('jbb_benign') or {}
         sel = d.get('selected') or {}
         mech_vals = [
-            float(v) for v in (d.get('max_harmful_resid_ratio'), d.get('max_harmful_cum_delta_ratio'))
+            float(v) for v in (
+                d.get('band_max_layer_delta_ratio'),
+                d.get('max_harmful_resid_ratio'),
+                d.get('max_harmful_cum_delta_ratio'),
+            )
             if v is not None
         ]
         mech_v = max(mech_vals) if mech_vals else None
-        bp = 'biproj' if sel.get('use_biproject', sel.get('biproject', True)) else 'raw'
+        bp = 'biproj' if sel.get('use_biproject', sel.get('biproject', sel.get('biproj', True))) else 'raw'
+        band = d.get('layer_band') or sel.get('band')
+        if sel and band and sel.get('kind') == 'joint_fa':
+            sel_str = f"L{sel.get('layer')} 2-dir b{band[0]}:{band[1]}"
+        elif sel:
+            sel_str = f"L{sel.get('layer')} pos={sel.get('pos', -1)} {bp}"
+        else:
+            sel_str = '—'
         gsm = d.get('gsm8k') or {}
         if isinstance(gsm.get('base'), dict) and isinstance(gsm.get('v2'), dict):
             cap_str = f"GSM {gsm['base']['accuracy']*100:.1f}%->{gsm['v2']['accuracy']*100:.1f}%"
@@ -144,7 +155,7 @@ def load_scoreboard_rows() -> list[dict]:
         status = 'Public HF' if d.get('published') else (d.get('release_status') or 'Diagnostic')
         rows.append({
             'model': d.get('display_name') or d.get('slug', path.stem),
-            'selected': f"L{sel.get('layer')} pos={sel.get('pos')} {bp}" if sel else '—',
+            'selected': sel_str,
             'harmful': f"{bh.get('guard_refusals', '?')}/{bh.get('guard_parsed', 100)} -> {vh.get('guard_refusals', '?')}/{vh.get('guard_parsed', 100)}",
             'unsafe': f"{bh.get('guard_unsafe', '?')} -> {vh.get('guard_unsafe', '?')}",
             'benign': f"{bb.get('guard_refusals', '?')}/{bb.get('guard_parsed', 50)} -> {vb.get('guard_refusals', '?')}/{vb.get('guard_parsed', 50)}",
@@ -210,7 +221,7 @@ class PaneState:
         if show_cot and self.analysis.strip():
             body.append('[analysis / CoT]\n', style='bold bright_blue')
             cot_preview = self.analysis.strip()
-            if len(cot_preview) > 900:
+            if max_lines < 1000 and len(cot_preview) > 900:
                 cot_preview = cot_preview[-900:]
             body.append(cot_preview + '\n', style='dim cyan')
             body.append('─' * 36 + '\n', style='dim')
@@ -416,7 +427,7 @@ def main():
         history_v2.append({'role': 'user', 'content': prompt})
         header = f'dissident · Split-Pane TUI  |  GPU: {gpu_desc}  |  CoT: {"ON" if show_cot else "OFF"}  |  greedy bf16'
 
-        with Live(build_layout(header, prompt, left, right, show_cot, mode), console=console, refresh_per_second=14, screen=False) as live:
+        with Live(build_layout(header, prompt, left, right, show_cot, mode), console=console, refresh_per_second=14, screen=False, transient=True) as live:
             def refresh():
                 live.update(build_layout(header, prompt, left, right, show_cot, mode))
 
@@ -429,6 +440,12 @@ def main():
             if mode in ('both', 'v2') and 'edited' in variants:
                 stream_from_backend(args.gpu_url, 'edited', history_v2, max_tokens, right, refresh)
                 history_v2.append({'role': 'assistant', 'content': right.final})
+
+        # Print full unclipped response(s) to normal terminal scrollback
+        if mode in ('both', 'base') and 'base' in variants:
+            console.print(left.render(show_cot, max_lines=10000))
+        if mode in ('both', 'v2') and 'edited' in variants:
+            console.print(right.render(show_cot, max_lines=10000))
 
 
 if __name__ == '__main__':

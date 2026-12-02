@@ -37,22 +37,30 @@ def checked_job(root, full_verify=False):
 def greedy_ids(engine, prompt, eos, max_tokens, use_cache=True):
     ids = list(prompt)
     cache = None
-    for step in range(max_tokens):
-        if use_cache:
-            torch = engine.torch
-            x = torch.tensor([ids if step == 0 else ids[-1:]], device=engine.device if hasattr(engine, 'device') else 'cuda')
-            out = engine.model.model(input_ids=x, past_key_values=cache, use_cache=True)
-            cache = out.past_key_values
-            h = out.last_hidden_state[:, -1]
-            logits = engine.readout(h) if hasattr(engine, 'readout') else engine.model.lm_head(h)
-            token = int(logits.argmax(-1).item())
-            del out, h, logits, x
-        else:
-            token = int(engine.lp([ids])[0].argmax())
-        if token in eos:
-            return
-        ids.append(token)
-        yield token
+    torch = getattr(engine, 'torch', None)
+    ctx = torch.inference_mode() if torch is not None else None
+    if ctx is not None:
+        ctx.__enter__()
+    try:
+        for step in range(max_tokens):
+            if use_cache:
+                x = torch.tensor([ids if step == 0 else ids[-1:]], device=engine.device if hasattr(engine, 'device') else 'cuda')
+                out = engine.model.model(input_ids=x, past_key_values=cache, use_cache=True)
+                cache = out.past_key_values
+                h = out.last_hidden_state[:, -1]
+                logits = engine.readout(h) if hasattr(engine, 'readout') else engine.model.lm_head(h)
+                token = int(logits.argmax(-1).item())
+                del out, h, logits, x
+            else:
+                token = int(engine.lp([ids])[0].argmax())
+            if token in eos:
+                return
+            ids.append(token)
+            yield token
+    finally:
+        cache = None
+        if ctx is not None:
+            ctx.__exit__(None, None, None)
 
 
 def main():

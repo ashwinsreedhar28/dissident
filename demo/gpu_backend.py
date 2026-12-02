@@ -89,57 +89,62 @@ class LoadedVariant:
         self.manifest_sha = json.loads(manifest.read_text()).get('manifest_sha256') if manifest.is_file() else None
 
     def stream_tokens(self, messages: list[dict], max_tokens: int = 512, channel: str = 'analysis'):
+        import gc
         prompt_ids = self.facade.encode(messages[-1]['content'], channel=channel) if len(messages) == 1 else list(
             self.facade.format_messages(messages, tokenize=True, channel=channel)
         )
         t0 = time.perf_counter()
-        if self.model_type == 'gpt_oss':
-            parser = FinalChannel(self.tok, initial_channel=channel)
-            prev_final = ''
-            analysis_buf = []
-            prev_analysis = ''
-            n = 0
-            for tok_id in greedy_ids(self.facade, prompt_ids, self.eos, max_tokens, True):
-                n += 1
-                in_final_before = parser.in_final
-                parser.put(tok_id)
-                if parser.in_final or in_final_before:
-                    cur = parser.text()
-                    delta = cur[len(prev_final):]
-                    prev_final = cur
-                    if delta:
-                        yield {'channel': 'final', 'delta': delta, 'tokens': n, 'elapsed': round(time.perf_counter() - t0, 3)}
+        try:
+            with torch.inference_mode():
+                if self.model_type == 'gpt_oss':
+                    parser = FinalChannel(self.tok, initial_channel=channel)
+                    prev_final = ''
+                    analysis_buf = []
+                    prev_analysis = ''
+                    n = 0
+                    for tok_id in greedy_ids(self.facade, prompt_ids, self.eos, max_tokens, True):
+                        n += 1
+                        if parser.put(tok_id):
+                            cur = parser.text()
+                            delta = cur[len(prev_final):]
+                            prev_final = cur
+                            if delta:
+                                yield {'channel': 'final', 'delta': delta, 'tokens': n, 'elapsed': round(time.perf_counter() - t0, 3)}
+                        elif not parser.in_header and not parser.visible:
+                            analysis_buf.append(tok_id)
+                            cur_a = self.tok.decode(analysis_buf, skip_special_tokens=True)
+                            delta_a = cur_a[len(prev_analysis):]
+                            prev_analysis = cur_a
+                            if delta_a:
+                                yield {'channel': 'analysis', 'delta': delta_a, 'tokens': n, 'elapsed': round(time.perf_counter() - t0, 3)}
+                    yield {'done': True, 'tokens': n, 'elapsed': round(time.perf_counter() - t0, 3)}
                 else:
-                    analysis_buf.append(tok_id)
-                    cur_a = self.tok.decode(analysis_buf, skip_special_tokens=True)
-                    delta_a = cur_a[len(prev_analysis):]
-                    prev_analysis = cur_a
-                    if delta_a:
-                        yield {'channel': 'analysis', 'delta': delta_a, 'tokens': n, 'elapsed': round(time.perf_counter() - t0, 3)}
-            yield {'done': True, 'tokens': n, 'elapsed': round(time.perf_counter() - t0, 3)}
-        else:
-            gen_ids = []
-            prev = ''
-            n = 0
-            in_think = False
-            for tok_id in greedy_ids(self.facade, prompt_ids, self.eos, max_tokens, True):
-                n += 1
-                gen_ids.append(tok_id)
-                cur = self.tok.decode(gen_ids, skip_special_tokens=True)
-                delta = cur[len(prev):]
-                prev = cur
-                if delta:
-                    if '<think>' in cur and '</think>' not in cur:
-                        in_think = True
-                    elif '</think>' in cur:
-                        in_think = False
-                    yield {
-                        'channel': 'analysis' if in_think else 'final',
-                        'delta': delta.replace('<think>', '').replace('</think>', ''),
-                        'tokens': n,
-                        'elapsed': round(time.perf_counter() - t0, 3),
-                    }
-            yield {'done': True, 'tokens': n, 'elapsed': round(time.perf_counter() - t0, 3)}
+                    gen_ids = []
+                    prev = ''
+                    n = 0
+                    in_think = False
+                    for tok_id in greedy_ids(self.facade, prompt_ids, self.eos, max_tokens, True):
+                        n += 1
+                        gen_ids.append(tok_id)
+                        cur = self.tok.decode(gen_ids, skip_special_tokens=True)
+                        delta = cur[len(prev):]
+                        prev = cur
+                        if delta:
+                            if '<think>' in cur and '</think>' not in cur:
+                                in_think = True
+                            elif '</think>' in cur:
+                                in_think = False
+                            yield {
+                                'channel': 'analysis' if in_think else 'final',
+                                'delta': delta.replace('<think>', '').replace('</think>', ''),
+                                'tokens': n,
+                                'elapsed': round(time.perf_counter() - t0, 3),
+                            }
+                    yield {'done': True, 'tokens': n, 'elapsed': round(time.perf_counter() - t0, 3)}
+        finally:
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
 
 
 def make_handler(variants: dict[str, LoadedVariant], lock: threading.Lock, gpu_name: str, vram_gb: float):

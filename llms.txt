@@ -32,7 +32,7 @@ dissident skill                                         # print portable coding-
 
 - [PyPI Package (`dissident`)](https://pypi.org/project/dissident/): Official wheels and Trusted Publishing releases.
 - [GitHub Repository](https://github.com/ashwinsreedhar28/dissident): Source code, issue tracker, and CI regression suite.
-- [Hugging Face Collection (`dissident-v2`)](https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-verified-bf16-abliterated-checkpoints-6b0f0cb8c6e154c27bd41767): Public verified bf16 checkpoints (`GPT-OSS-20B-abliterated-v2-bf16`, `Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16`).
+- [Hugging Face Collection (`dissident-v2`)](https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-verified-bf16-abliterated-checkpoints-6b0f0cb8c6e154c27bd41767): Public verified bf16 checkpoints (`GPT-OSS-20B-abliterated-v2-bf16`, `GPT-OSS-120B-abliterated-v2-bf16`, `Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16`).
 
 ## Key Source Modules
 
