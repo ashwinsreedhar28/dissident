@@ -44,22 +44,23 @@ def run_cli(*args):
 
 class CliAgentErgonomicsTests(unittest.TestCase):
     def test_version_and_help_list_all_subcommands(self):
-        self.assertEqual(abliteration.__version__, '0.2.2')
         pyproject = tomllib.loads((ROOT / 'pyproject.toml').read_text())
-        self.assertEqual(pyproject['project']['version'], '0.2.2')
+        expected = pyproject['project']['version']
+        self.assertRegex(expected, r'^\d+\.\d+\.\d+$')
+        self.assertEqual(abliteration.__version__, expected)
         citation = (ROOT / 'CITATION.cff').read_text()
-        self.assertIn('version: "0.2.2"', citation)
+        self.assertIn(f'version: "{expected}"', citation)
 
         ver = run_cli('--version')
         self.assertEqual(ver.returncode, 0, ver.stderr)
-        self.assertIn('dissident 0.2.2', ver.stdout)
+        self.assertIn(f'dissident {expected}', ver.stdout)
 
         with tempfile.TemporaryDirectory() as d:
             with mock.patch('abliteration.cli.ROOT', Path(d)), mock.patch(
                 'abliteration.cli.importlib.metadata.version',
                 side_effect=importlib.metadata.PackageNotFoundError,
             ):
-                self.assertEqual(_package_version(), '0.2.2')
+                self.assertEqual(_package_version(), expected)
 
         hlp = run_cli('--help')
         self.assertEqual(hlp.returncode, 0, hlp.stderr)

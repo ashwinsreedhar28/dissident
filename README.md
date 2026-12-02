@@ -88,16 +88,7 @@ dissident tui --gpu-url http://127.0.0.1:8766   # or --mock for offline preview
 
 ## Method
 
-```mermaid
-flowchart LR
-  A[prepare-data<br/>dedup + 8-gram filter] --> B[convert<br/>MXFP4 to bf16]
-  A --> C[run<br/>biproj / layer-band / optuna]
-  B --> C
-  C --> D[verify<br/>SHA-256 + 0.0 reload + <=1% mech]
-  D --> E[eval<br/>Qwen3Guard-Gen-4B + GSM8K]
-  E --> F[publish<br/>sealed HF release]
-  D --> G[serve + tui / web<br/>Base vs. v2 inspect]
-```
+![dissident gated bf16 pipeline](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/assets/pipeline_diagram.png)
 
 - Extraction and selection (`--reasoning-mode empty-think`, `--selector rollout`): On reasoning and Harmony models, v1 first-token scoring latched onto generic reasoning openers (`User`, `We`). v2 extracts at the post-reasoning answer boundary (`empty-think` or `post-think`) and scores short greedy rollouts after stripping Harmony `analysis` channels or `<think>` blocks.
 - Biprojection (`--biproject-mode auto`): Screens both biprojected (orthogonalized against the harmless activation mean) and raw directions across separate `pos=-1` and `pos < -1` candidate budgets, breaking `AUROC=1.0` ties with validation Fisher SNR. Biprojection cut KL 13.4x on `Llama-3.1-8B` (`0.3584 -> 0.0268`) and 2.5–3x on `GLM-4.7-Flash`.

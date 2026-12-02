@@ -1,4 +1,4 @@
-# dissident (v0.2.2)
+# dissident (v0.2.3)
 
 > Reproducible bf16 refusal-direction abliteration, mechanistic verification, and local Qwen3Guard-Gen-4B safety evaluation across dense, MoE, post-RMSNorm, and hybrid-attention LLMs (MIT license; Python >= 3.11; formerly `persona-lab`).
 

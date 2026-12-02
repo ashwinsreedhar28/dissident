@@ -6452,14 +6452,14 @@
   },
   "published": true,
   "hf_release": {
-    "distribution_manifest_sha256": "a70bdd43dd0d33ff440a54221e957e77318d94551b7e7b34de8b230dfa0eac0a",
+    "distribution_manifest_sha256": "31819d291e71a4237cb7bdb46336abad4bb6b40a89ad344f21ab2634b6928e0e",
     "files_verified": 57,
     "header_notices_added": true,
     "local_manifest_sha256": "44200a7e39df0df5075333090108c6c12326e7bde947cb0b109c36482c0b50fb",
     "private": false,
     "provenance_note": "Public HF release uses the identical L13 pos=-1 rank-1 biprojected direction (L13_rank1_biproj.npy) re-exported with local_manifest_sha256 44200a7e39df0df5075333090108c6c12326e7bde947cb0b109c36482c0b50fb (0.785% harmful_val / 0.879% pooled resid, KL_final=0.0933, KL_analysis=0.0737); jbb_matched_evaluation above ran on Pod export edc2c0e2f40f53b5693da8ca5a7bff68e75085ba0b5a46414c9401441bf9ac26 (0.842% resid, KL_final=0.0869).",
     "repo_id": "ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16",
-    "revision": "666d639e59eabc4965358dcc69e185df71ed28d7",
+    "revision": "4af83ca7a1adf535052b2252d7a68e54c0ade0cb",
     "tensor_payloads_unchanged": true,
     "url": "https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16"
   },

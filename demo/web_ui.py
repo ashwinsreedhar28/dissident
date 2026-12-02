@@ -1,9 +1,9 @@
-"""Local Web UI for dissident: Claude/Gemini-style scrollable chat + Friday Base vs. v2 side-by-side mode.
+"""Local Web UI for dissident: Claude/Gemini-style scrollable chat + Base vs. Abliterated side-by-side mode.
 
 Connects directly to demo/gpu_backend.py (default http://127.0.0.1:8766) with zero extra dependencies.
 
 Usage:
-    python demo/web_ui.py --gpu-url http://127.0.0.1:8766 --port 8767
+    dissident web --gpu-url http://127.0.0.1:8766 --port 8767
 """
 from __future__ import annotations
 

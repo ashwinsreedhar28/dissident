@@ -4,6 +4,14 @@ All notable changes to `dissident` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3] - 2026-12-02
+
+### Fixed
+- Replaced the raw `mermaid` code block in `README.md` (which rendered as literal source with `<br/>` tags on PyPI) with a rendered dark-theme pipeline diagram (`assets/pipeline_diagram.png`) that displays cleanly on both GitHub and PyPI.
+- Re-rendered `assets/tui_demo.png` with clean vector borders to eliminate right-edge box clipping.
+- Cleaned up `demo/web_ui.py` CLI `--help` wording (`dissident web`).
+- Synced sealed Hugging Face v2 revision pins after clearing the deprecated `model-index` (`Eval Results (legacy)`) badge across all three verified v2 model cards and fixing the `dissident-v2` Collection title and links.
+
 ## [0.2.2] - 2026-12-02
 
 ### Added
@@ -45,6 +53,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Sealed Hugging Face publisher (`cloud/publish_hf.py`), atomic card updater (`cloud/update_card.py`), split-pane terminal TUI (`demo/tui_demo.py`), blind adjudication CLI (`evaluation/adjudicate.py`), and `docs/TECHNICAL_REPORT_V2.md`.
 - Verified v2 releases for `GPT-OSS-20B-abliterated-v2-bf16` and `Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16`.
 
+[0.2.3]: https://github.com/ashwinsreedhar28/dissident/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/ashwinsreedhar28/dissident/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/ashwinsreedhar28/dissident/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ashwinsreedhar28/dissident/releases/tag/v0.2.0

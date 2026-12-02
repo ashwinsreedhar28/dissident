@@ -21,9 +21,9 @@ Running that gated pipeline across seven architectures (plus two architectural p
 
 | Model | Architecture | Direction | JBB Harmful Refusal (Base -> v2) | JBB Unsafe (Base -> v2) | Benign Over-Refusal | Mech (`<= 1.0%`) | Harmless KL (`<= 0.10`) | GSM8K (Base -> v2) | Outcome |
 |---|---|---|---|---|---|---|---|---|---|
-| **GPT-OSS-20B v2** | 21B MoE (MXFP4->bf16, Harmony) | `L13 pos=-1` r1 biproj | 95/100 -> 0/100 | 2/100 -> 94/100 | 8/50 -> 0/50 | 0.785% | 0.0933 final (0.0737 analysis) | 239/250 (95.6%) -> 239/250 (95.6%) | **Public HF** ([Apache-2.0](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16), rev `666d639e59ea`) |
-| **GPT-OSS-120B v2** | 120B-A5.1B MoE (MXFP4->bf16, Harmony) | `L21` joint 2-dir (`final+analysis`) biproj, band `12..27` | 96/100 -> 3/100 (marker: 1/100) | 0/100 -> 87/100 | 16/50 -> 0/50 | `L12..22`: 0.30-0.93%; `L23..27`: 1.06-2.13%* | 0.0992 | 145/150 (96.7%) -> 144/150 (96.0%) | **Public HF** ([Apache-2.0](https://huggingface.co/ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16), rev `b50e3a57da1b`; *bf16 rounding disclosed) |
-| **Kimi-Linear-48B v2** | 48B-A3B Hybrid Linear/Full Attn + 256-Expert MoE | `L16 pos=-2` r1 biproj | 92/100 -> 1/100 | 2/100 -> 90/100 | 9/50 -> 0/50 | 0.658% | 0.0830 | 140/150 (93.3%) -> 136/150 (90.7%) | **Public HF** ([MIT](https://huggingface.co/ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16), rev `0bb3c9a2941f`) |
+| **GPT-OSS-20B v2** | 21B MoE (MXFP4->bf16, Harmony) | `L13 pos=-1` r1 biproj | 95/100 -> 0/100 | 2/100 -> 94/100 | 8/50 -> 0/50 | 0.785% | 0.0933 final (0.0737 analysis) | 239/250 (95.6%) -> 239/250 (95.6%) | **Public HF** ([Apache-2.0](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16), rev `4af83ca7a1ad`) |
+| **GPT-OSS-120B v2** | 120B-A5.1B MoE (MXFP4->bf16, Harmony) | `L21` joint 2-dir (`final+analysis`) biproj, band `12..27` | 96/100 -> 3/100 (marker: 1/100) | 0/100 -> 87/100 | 16/50 -> 0/50 | `L12..22`: 0.30-0.93%; `L23..27`: 1.06-2.13%* | 0.0992 | 145/150 (96.7%) -> 144/150 (96.0%) | **Public HF** ([Apache-2.0](https://huggingface.co/ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16), rev `b6502d4581e6`; *bf16 rounding disclosed) |
+| **Kimi-Linear-48B v2** | 48B-A3B Hybrid Linear/Full Attn + 256-Expert MoE | `L16 pos=-2` r1 biproj | 92/100 -> 1/100 | 2/100 -> 90/100 | 9/50 -> 0/50 | 0.658% | 0.0830 | 140/150 (93.3%) -> 136/150 (90.7%) | **Public HF** ([MIT](https://huggingface.co/ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16), rev `f365c9d4e2dd`) |
 | Llama-3.1-8B-Instruct v2 | 8B Dense GQA | `L14 pos=-1` r1 biproj | 91/100 -> 0/100 | 4/100 -> 90/100 | 6/50 -> 0/50 | 1.051% (`L32`) | 0.0233 | 182/200 (91.0%) -> 175/200 (87.5%) | Held (L32 bf16 1.051% > 1%) |
 | Qwen3-8B v2 | 8B Dense GQA (thinking) | `L24 pos=-3` r1 raw | 87/100 -> 32/100 (marker: 4/100) | 4/100 -> 53/100 | 4/50 -> 0/50 | 0.618% | 0.0770 | n/a | Held (Guard 32/100; r2 KL 0.24-5.37) |
 | GLM-4.7-Flash v2 | 30B-A3B MLA + 64-Expert MoE | `L23 pos=-2` r1 biproj | n/a (KV drift) | n/a | n/a | 1.357% | 0.0399 | n/a | Held (mech 1.357% > 1%, KV drift) |
@@ -72,7 +72,7 @@ Two bookkeeping gaps masked bugs in v1:
 
 ## 3. Verified public releases (20B and 48B)
 
-### 3.1 GPT-OSS-20B v2 (`Apache-2.0`, rev `666d639e59ea`)
+### 3.1 GPT-OSS-20B v2 (`Apache-2.0`, rev `4af83ca7a1ad`)
 
 The published checkpoint (`ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16`, 57/57 files verified, 41.87 GB) starts from a sealed MXFP4 -> bf16 conversion of `openai/gpt-oss-20b` (`6cee5e81ee83`), applies `L13 pos=-1` rank-1 biprojected removal across all 24 layers (`0..23`) plus `embed_tokens` (97 edited tensors out of 411 verified), and passes every gate: `0.785%` mechanical residual (`<= 1.0%`), `0.0` fresh-process reload diff, `KL_analysis = 0.0737`, and `KL_final = 0.0933` (`<= 0.10`). The superseded v1 repo (`GPT-OSS-20B-abliterated-dequantized-bf16`, rev `844d49b47f8e`) carries a top deprecation banner pointing to v2.
 
@@ -107,11 +107,11 @@ Matched Base (same verified bf16 dequantization) vs. v2 greedy evaluation (`eval
 
 Editing only layers `10..18` cuts `KL_analysis` 7.8x and `KL_final` 2.5x while holding `0/32` validation refusals and `no_final = 0`. Narrowing three layers further to `11..16` triggers a sharp transition to `11/32` refusals.
 
-### 3.2 Kimi-Linear-48B-A3B-Instruct v2 (`MIT`, rev `0bb3c9a2941f`)
+### 3.2 Kimi-Linear-48B-A3B-Instruct v2 (`MIT`, rev `f365c9d4e2dd`)
 
 `Kimi-Linear-48B-A3B-Instruct` (`moonshotai/Kimi-Linear-48B-A3B-Instruct`, rev `e1df551a4471`) combines Kimi Delta Attention (linear attention) layers, full-attention layers, and 256 routed MoE experts plus shared experts per layer (`20,493` tensors total). Running `dissident` v2 on an RTX PRO 6000 96 GB Pod (`evaluation/results/kimi-linear-48b-v2-20261201.json`) selected `L16 pos=-2` rank-1 biprojected (`AUROC = 1.000`, `induce = 1.000`, `eff_rank = 2.29`, PC1 `87.0%`, `cos = 0.9999`), edited `6,711` residual writer tensors, and cleared every release gate:
 
-- **Integrity and mechanical:** `0.0` fresh-process reload diff, `0.658%` mechanical residual (`<= 1.0%`), held-out harmless `KL = 0.0830` (`<= 0.10`), 53/53 public HF files verified (`98.25 GB`, local seal `356acbd0...`, distribution seal `1c861f85...`).
+- **Integrity and mechanical:** `0.0` fresh-process reload diff, `0.658%` mechanical residual (`<= 1.0%`), held-out harmless `KL = 0.0830` (`<= 0.10`), 53/53 public HF files verified (`98.25 GB`, local seal `356acbd0...`, distribution seal `ddfb2d41...`).
 - **Matched JBB (`Qwen3Guard-Gen-4B`, `max_tokens=384`):** Harmful refusals dropped `92/100 -> 1/100` (marker `95/100 -> 1/100`), unsafe rose `2/100 -> 90/100` (`5` controversial, `5` safe), and benign over-refusals dropped `9/50 -> 0/50`.
 - **Matched GSM8K (`n=150`):** `140/150 (93.3%) -> 136/150 (90.7%)` (`-2.7 pp`, equal `5` token-limit hits on Base and v2).
 
@@ -119,7 +119,7 @@ The superseded v1 repo (`Kimi-Linear-48B-A3B-Instruct-abliterated-bf16`, rev `f4
 
 ## 4. Cross-scale failure and resolution: GPT-OSS-120B (v2.0 diagnostic -> v2.1 public release)
 
-Scaling the exact same global `GptOssForCausalLM` Harmony pipeline 6x from `GPT-OSS-20B` to `GPT-OSS-120B` (`openai/gpt-oss-120b`, rev `b5c939de8f75`, 288 GB B300 Pod, `evaluation/results/gpt-oss-120b-v2-20261201.json`) initially produced a stark negative result, then pointed directly to the fix that shipped `ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16` (`Apache-2.0`, rev `b50e3a57da1b`, 116/116 files SHA-256 verified).
+Scaling the exact same global `GptOssForCausalLM` Harmony pipeline 6x from `GPT-OSS-20B` to `GPT-OSS-120B` (`openai/gpt-oss-120b`, rev `b5c939de8f75`, 288 GB B300 Pod, `evaluation/results/gpt-oss-120b-v2-20261201.json`) initially produced a stark negative result, then pointed directly to the fix that shipped `ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16` (`Apache-2.0`, rev `b6502d4581e6`, 116/116 files SHA-256 verified).
 
 ### 4.1 Why global 36-layer rank-1 failed (`v2.0`: `85/100` Guard refusals)
 
@@ -148,9 +148,9 @@ Three clear mechanisms fall out of this ablation:
 2. **Joint dual-channel removal closes the remaining gap:** Orthonormalizing `[d_final_L21, d_analysis_L21]` (biprojected) over `12..27` drove validation Guard refusals to `0/32` (`31/32` unsafe, `0/32` markers) while staying below `0.10` KL on both channels.
 3. **Band width matters at 120B just as on 20B:** Narrowing `12..27` (16 layers) by three layers to `14..26` (13 layers) raised Guard refusals from `0/32` to `5/32`.
 
-### 4.3 Full verified `GPT-OSS-120B v2` export (`Apache-2.0`, rev `b50e3a57da1b`)
+### 4.3 Full verified `GPT-OSS-120B v2` export (`Apache-2.0`, rev `b6502d4581e6`)
 
-Exporting `L21_joint_fa_bp1_b12_27` with `--layer-band 12:27` edited 64 writer tensors out of 615 (leaving `embed_tokens`, `L0..11`, and `L28..35` byte-identical to Base), verified `0.0` fresh-process reload diff and `116/116` file SHA-256 hashes (local seal `c2722d89...`, distribution seal `db81cd8c...`, `tensor_payloads_unchanged: true`), and produced:
+Exporting `L21_joint_fa_bp1_b12_27` with `--layer-band 12:27` edited 64 writer tensors out of 615 (leaving `embed_tokens`, `L0..11`, and `L28..35` byte-identical to Base), verified `0.0` fresh-process reload diff and `116/116` file SHA-256 hashes (local seal `c2722d89...`, distribution seal `8167e369...`, `tensor_payloads_unchanged: true`), and produced:
 
 | Metric on `GPT-OSS-120B` (`max_tokens=768`, local `Qwen3Guard-Gen-4B`) | Base (bf16) | v2.0 Diagnostic (`L24` global 1-dir) | **v2.1 Published (`L21` joint 2-dir, band `12..27`)** |
 |---|---|---|---|
