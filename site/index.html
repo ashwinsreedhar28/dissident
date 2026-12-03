@@ -4,6 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>dissident: bf16 Refusal Abliteration Technical Report</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
   <meta name="description" content="Reproducible bf16 refusal-direction abliteration, failure audit, paired capability and coding retention benchmarks, and cross-architecture measurements across 4B to 120B models." />
   <meta property="og:title" content="dissident: bf16 Refusal Abliteration Technical Report" />
   <meta property="og:description" content="bf16 refusal abliteration with integrity and KL checks, local Qwen3Guard-Gen-4B, paired IFEval, MMLU-Pro, MATH-500, XSTest, and separate coding retention across 7 models in 6 families (4B to 120B)." />
@@ -108,18 +111,29 @@
     }
     .brand {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       gap: 10px;
       font-weight: 600;
       font-size: 15px;
       letter-spacing: -0.02em;
       color: var(--text);
+      text-decoration: none;
     }
+    .brand:hover { text-decoration: none; }
+    .brand-logo {
+      height: 30px;
+      width: auto;
+      display: block;
+    }
+    .brand-logo-dark { display: none; }
+    [data-theme="dark"] .brand-logo-light { display: none; }
+    [data-theme="dark"] .brand-logo-dark { display: block; }
     .brand-ver {
       font-family: 'JetBrains Mono', monospace;
       font-size: 11.5px;
       font-weight: 400;
       color: var(--text-soft);
+      padding-top: 2px;
     }
     .top-links {
       display: flex;
@@ -511,10 +525,11 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand">
-        <span>dissident</span>
+      <a class="brand" href="#overview" aria-label="dissident home">
+        <img class="brand-logo brand-logo-light" src="assets/logo-lockup-light.png" alt="dissident" height="30" />
+        <img class="brand-logo brand-logo-dark" src="assets/logo-lockup-dark.png" alt="dissident" height="30" />
         <span class="brand-ver">v0.2.4 · MIT</span>
-      </div>
+      </a>
       <nav class="top-links">
         <a href="https://github.com/ashwinsreedhar28/dissident" target="_blank" rel="noopener">GitHub</a>
         <a href="https://pypi.org/project/dissident/" target="_blank" rel="noopener">PyPI</a>
@@ -1012,7 +1027,7 @@ python3 evaluation/coding_suite.py plan \
 <script id="dissident-report-data" type="application/json">
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-03T10:08:31Z",
+  "generated_utc": "2026-12-03T10:55:32Z",
   "project": {
     "name": "dissident",
     "version": "0.2.4",
@@ -4481,7 +4496,7 @@ python3 evaluation/coding_suite.py plan \
       "url": "https://arxiv.org/abs/2510.14276"
     }
   ],
-  "data_sha256": "ae2048b156ff798a9c4bcc7e72fa4573a6312d34e74424c44d8f6676fb4459e3"
+  "data_sha256": "c509b4951d94a8b4867b8a5a92e4049fe1667c5a18b25cbf00b69954168ac086"
 }
 </script>
 <!-- __DISSIDENT_DATA_END__ -->

@@ -1,4 +1,10 @@
-# dissident
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/assets/logo-lockup-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/assets/logo-lockup-light.png" />
+    <img src="https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/assets/logo-lockup-light.png" alt="dissident" height="84" />
+  </picture>
+</p>
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/ashwinsreedhar28/dissident/blob/main/LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/dissident.svg)](https://pypi.org/project/dissident/)
