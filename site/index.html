@@ -3,68 +3,54 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>dissident — bf16 Refusal Abliteration &amp; Cross-Architecture Technical Report</title>
-  <meta name="description" content="Reproducible bf16 refusal-direction abliteration, failure audit, paired capability &amp; coding retention benchmarks, and cross-architecture measurements across 4B to 120B models." />
-  <meta property="og:title" content="dissident — Verified bf16 Refusal Abliteration Technical Report" />
-  <meta property="og:description" content="bf16 refusal abliteration with integrity/KL checks, local Qwen3Guard-Gen-4B, paired IFEval/MMLU-Pro/MATH-500/XSTest &amp; separate coding retention across 7 models in 6 families (4B–120B)." />
-  <meta property="og:image" content="assets/social_preview.png" />
+  <title>dissident: bf16 Refusal Abliteration Technical Report</title>
+  <meta name="description" content="Reproducible bf16 refusal-direction abliteration, failure audit, paired capability and coding retention benchmarks, and cross-architecture measurements across 4B to 120B models." />
+  <meta property="og:title" content="dissident: bf16 Refusal Abliteration Technical Report" />
+  <meta property="og:description" content="bf16 refusal abliteration with integrity and KL checks, local Qwen3Guard-Gen-4B, paired IFEval, MMLU-Pro, MATH-500, XSTest, and separate coding retention across 7 models in 6 families (4B to 120B)." />
+  <meta property="og:image" content="assets/wave2_benchmarks.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
   <style>
     :root {
-      --bg: #fbfbf9;
-      --bg-elev: #ffffff;
-      --bg-subtle: #f3f2ee;
-      --bg-code: #f5f4f0;
-      --text: #18181b;
+      --bg: #ffffff;
+      --bg-subtle: #fafafa;
+      --bg-code: #f6f6f7;
+      --text: #141416;
       --text-muted: #52525b;
       --text-soft: #71717a;
-      --border: #e4e4e7;
-      --border-strong: #d4d4d8;
-      --accent: #0f766e;
-      --accent-soft: #ccfbf1;
-      --accent-ink: #115e59;
-      --pass-bg: #dcfce7;
-      --pass-ink: #166534;
-      --warn-bg: #fef3c7;
-      --warn-ink: #92400e;
-      --fail-bg: #fee2e2;
-      --fail-ink: #991b1b;
-      --info-bg: #e0f2fe;
-      --info-ink: #075985;
-      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 20px rgba(0, 0, 0, 0.03);
-      --radius: 10px;
-      --toc-w: 248px;
-      --content-w: 880px;
+      --border: #e5e5e7;
+      --border-strong: #c8c8cd;
+      --rule: #18181b;
+      --link: #1d4ed8;
+      --pass: #15803d;
+      --warn: #a16207;
+      --fail: #b91c1c;
+      --info: #52525b;
+      --toc-w: 224px;
+      --content-w: 820px;
     }
     [data-theme="dark"] {
-      --bg: #0c0d10;
-      --bg-elev: #14161b;
-      --bg-subtle: #1b1e25;
-      --bg-code: #161920;
-      --text: #f4f4f5;
+      --bg: #0f1012;
+      --bg-subtle: #16181c;
+      --bg-code: #181a1f;
+      --text: #ededef;
       --text-muted: #a1a1aa;
-      --text-soft: #71717a;
-      --border: #272a33;
-      --border-strong: #373c48;
-      --accent: #2dd4bf;
-      --accent-soft: rgba(45, 212, 191, 0.14);
-      --accent-ink: #5eead4;
-      --pass-bg: rgba(34, 197, 94, 0.16);
-      --pass-ink: #86efac;
-      --warn-bg: rgba(245, 158, 11, 0.16);
-      --warn-ink: #fcd34d;
-      --fail-bg: rgba(239, 68, 68, 0.16);
-      --fail-ink: #fca5a5;
-      --info-bg: rgba(56, 189, 248, 0.16);
-      --info-ink: #7dd3fc;
-      --shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+      --text-soft: #787882;
+      --border: #26282e;
+      --border-strong: #3a3d46;
+      --rule: #d4d4d8;
+      --link: #60a5fa;
+      --pass: #4ade80;
+      --warn: #fbbf24;
+      --fail: #f87171;
+      --info: #a1a1aa;
     }
+
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
     body {
@@ -75,45 +61,46 @@
       font-size: 15.5px;
       line-height: 1.72;
       -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
     }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
+    a { color: var(--link); text-decoration: none; }
+    a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
     code, pre {
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     }
     code {
       background: var(--bg-code);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 0.12em 0.38em;
-      font-size: 0.85em;
+      border-radius: 3px;
+      padding: 0.1em 0.34em;
+      font-size: 0.84em;
     }
     pre {
       background: var(--bg-code);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px 16px;
+      border-radius: 4px;
+      padding: 16px 18px;
       overflow-x: auto;
-      font-size: 13px;
-      line-height: 1.55;
-      margin: 14px 0;
+      font-size: 12.8px;
+      line-height: 1.58;
+      margin: 16px 0;
       position: relative;
     }
-    pre code { background: none; border: none; padding: 0; font-size: inherit; }
+    pre code { background: none; padding: 0; font-size: inherit; }
 
-    /* Top bar */
+    /* Minimal editorial header */
     .topbar {
       position: sticky;
       top: 0;
       z-index: 40;
-      backdrop-filter: blur(12px);
-      background: color-mix(in srgb, var(--bg) 86%, transparent);
+      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
     }
     .topbar-inner {
-      max-width: calc(var(--toc-w) + var(--content-w) + 64px);
+      max-width: calc(var(--toc-w) + var(--content-w) + 72px);
       margin: 0 auto;
-      padding: 10px 24px;
+      padding: 11px 28px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -121,417 +108,391 @@
     }
     .brand {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       gap: 10px;
-      font-weight: 700;
-      color: var(--text);
+      font-weight: 600;
+      font-size: 15px;
       letter-spacing: -0.02em;
+      color: var(--text);
     }
-    .brand-tag {
+    .brand-ver {
       font-family: 'JetBrains Mono', monospace;
       font-size: 11.5px;
-      font-weight: 600;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent-ink);
+      font-weight: 400;
+      color: var(--text-soft);
     }
     .top-links {
       display: flex;
       align-items: center;
-      gap: 14px;
-      font-size: 13.5px;
+      gap: 18px;
+      font-size: 13px;
       flex-wrap: wrap;
     }
-    .top-links a { color: var(--text-muted); font-weight: 500; }
-    .top-links a:hover { color: var(--accent); text-decoration: none; }
+    .top-links a { color: var(--text-muted); }
+    .top-links a:hover { color: var(--text); text-decoration: none; }
     .theme-btn {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 7px;
-      padding: 5px 10px;
+      background: none;
+      border: none;
+      border-left: 1px solid var(--border);
+      padding: 0 0 0 16px;
+      color: var(--text-soft);
+      font: inherit;
       font-size: 12.5px;
-      font-weight: 500;
       cursor: pointer;
     }
-    .theme-btn:hover { border-color: var(--border-strong); }
+    .theme-btn:hover { color: var(--text); }
 
     /* Page layout */
     .layout {
-      max-width: calc(var(--toc-w) + var(--content-w) + 64px);
+      max-width: calc(var(--toc-w) + var(--content-w) + 72px);
       margin: 0 auto;
-      padding: 28px 24px 80px;
+      padding: 44px 28px 96px;
       display: grid;
       grid-template-columns: var(--toc-w) minmax(0, 1fr);
-      gap: 44px;
+      gap: 56px;
       align-items: start;
     }
+
+    /* Quiet borderless TOC */
     .toc {
       position: sticky;
-      top: 68px;
-      max-height: calc(100vh - 90px);
+      top: 72px;
+      max-height: calc(100vh - 96px);
       overflow-y: auto;
-      padding-right: 12px;
-      font-size: 13px;
+      padding-right: 8px;
+      font-size: 12.5px;
     }
     .toc-title {
+      font-family: 'JetBrains Mono', monospace;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      font-size: 11px;
-      font-weight: 700;
+      font-size: 10.5px;
       color: var(--text-soft);
-      margin: 0 0 10px;
+      margin: 0 0 12px;
     }
     .toc a {
       display: block;
-      padding: 5px 10px;
-      border-left: 2px solid transparent;
-      color: var(--text-muted);
-      line-height: 1.4;
-      border-radius: 0 6px 6px 0;
+      padding: 4px 0 4px 12px;
+      border-left: 1.5px solid var(--border);
+      color: var(--text-soft);
+      line-height: 1.45;
+      transition: color 0.12s ease, border-color 0.12s ease;
     }
-    .toc a:hover { color: var(--text); text-decoration: none; background: var(--bg-subtle); }
+    .toc a:hover { color: var(--text); text-decoration: none; }
     .toc a.active {
-      color: var(--accent);
-      border-left-color: var(--accent);
-      font-weight: 600;
-      background: var(--accent-soft);
+      color: var(--text);
+      border-left-color: var(--rule);
+      font-weight: 500;
     }
     .toc-meta {
-      margin-top: 18px;
-      padding-top: 14px;
+      margin-top: 20px;
+      padding-top: 12px;
       border-top: 1px solid var(--border);
-      font-size: 12px;
+      font-size: 11.5px;
       color: var(--text-soft);
+      line-height: 1.5;
     }
 
     main { min-width: 0; max-width: var(--content-w); }
 
-    /* Hero */
+    /* Paper title block */
     .hero {
-      padding-bottom: 24px;
+      padding-bottom: 28px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 32px;
-    }
-    .eyebrow {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--accent);
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      margin-bottom: 10px;
+      margin-bottom: 44px;
     }
     h1 {
       font-family: 'Newsreader', Georgia, serif;
-      font-size: clamp(2rem, 3.6vw, 2.75rem);
-      line-height: 1.16;
-      letter-spacing: -0.02em;
-      margin: 0 0 14px;
-      font-weight: 600;
+      font-size: clamp(2rem, 3.6vw, 2.7rem);
+      line-height: 1.14;
+      letter-spacing: -0.024em;
+      margin: 0 0 16px;
+      font-weight: 500;
+      color: var(--text);
     }
     .subtitle {
-      font-size: 17px;
+      font-size: 16.5px;
       color: var(--text-muted);
-      margin: 0 0 18px;
-      line-height: 1.6;
+      margin: 0 0 20px;
+      line-height: 1.62;
+      max-width: 68ch;
     }
     .byline {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px 18px;
-      font-size: 13.5px;
+      gap: 6px 14px;
+      font-size: 13px;
       color: var(--text-soft);
-      margin-bottom: 20px;
+      margin-bottom: 12px;
     }
-    .pill-row {
+    .byline strong { color: var(--text); font-weight: 500; }
+    .meta-links {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 22px;
-    }
-    .pill {
-      display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--bg-elev);
-      color: var(--text);
+      gap: 6px 10px;
       font-size: 13px;
-      font-weight: 500;
-      box-shadow: var(--shadow);
+      color: var(--text-soft);
     }
-    .pill.primary {
-      background: var(--accent);
-      color: #ffffff;
-      border-color: var(--accent);
-    }
-    [data-theme="dark"] .pill.primary { color: #042f2e; }
-    .pill:hover { text-decoration: none; border-color: var(--accent); }
-
-    /* KPI grid */
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
-      margin-top: 8px;
-    }
-    .kpi {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px 16px;
-      box-shadow: var(--shadow);
-    }
-    .kpi-val {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 20px;
-      font-weight: 700;
-      color: var(--text);
-      line-height: 1.2;
-    }
-    .kpi-label {
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-top: 4px;
-      line-height: 1.35;
-    }
+    .meta-links a { font-weight: 500; }
+    .meta-sep { color: var(--border-strong); user-select: none; }
 
     /* Sections */
-    section { margin-bottom: 46px; scroll-margin-top: 74px; }
+    section { margin-bottom: 56px; scroll-margin-top: 72px; }
     h2 {
       font-family: 'Newsreader', Georgia, serif;
-      font-size: 1.72rem;
+      font-size: 1.6rem;
+      font-weight: 500;
       line-height: 1.25;
-      margin: 0 0 14px;
+      margin: 0 0 16px;
       padding-bottom: 8px;
       border-bottom: 1px solid var(--border);
       letter-spacing: -0.015em;
     }
     h3 {
-      font-size: 1.12rem;
+      font-size: 1rem;
       font-weight: 600;
-      margin: 24px 0 10px;
+      margin: 28px 0 10px;
       letter-spacing: -0.01em;
-    }
-    p { margin: 0 0 14px; }
-    ul, ol { margin: 0 0 16px; padding-left: 22px; }
-    li { margin-bottom: 6px; }
-
-    /* Callouts */
-    .callout {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-left: 3.5px solid var(--accent);
-      border-radius: var(--radius);
-      padding: 14px 18px;
-      margin: 18px 0;
-      box-shadow: var(--shadow);
-    }
-    .callout.warn { border-left-color: #d97706; }
-    .callout-title {
-      font-weight: 600;
-      font-size: 13.5px;
-      margin-bottom: 6px;
       color: var(--text);
     }
-    .callout p:last-child { margin-bottom: 0; }
+    p { margin: 0 0 15px; max-width: 72ch; }
+    ul, ol { margin: 0 0 16px; padding-left: 20px; max-width: 72ch; }
+    li { margin-bottom: 7px; }
+
+    /* Editorial note / callout (flat, left hairline only) */
+    .note {
+      background: var(--bg-subtle);
+      border-left: 2px solid var(--rule);
+      padding: 12px 16px;
+      margin: 18px 0 22px;
+      font-size: 14.5px;
+      max-width: 72ch;
+    }
+    .note.warn { border-left-color: var(--warn); }
+    .note-title {
+      font-weight: 600;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .note p { margin: 0; max-width: none; }
 
     /* Equations & figures */
-    .math-box {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px 18px;
-      margin: 14px 0;
+    .math-block {
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 4px;
+      margin: 18px 0;
       overflow-x: auto;
     }
     .math-label {
       font-family: 'JetBrains Mono', monospace;
-      font-size: 11.5px;
+      font-size: 11px;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--text-soft);
       margin-bottom: 6px;
     }
     figure {
-      margin: 20px 0;
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px;
-      box-shadow: var(--shadow);
+      margin: 26px 0;
+      padding: 0;
     }
     figure img {
       width: 100%;
       height: auto;
       display: block;
-      border-radius: 6px;
+      border: 1px solid var(--border);
+      border-radius: 3px;
     }
     figcaption {
       margin-top: 10px;
       font-size: 13px;
+      line-height: 1.55;
       color: var(--text-muted);
+      max-width: 72ch;
     }
 
-    /* Tables */
+    /* Booktabs / academic paper tables */
     .table-wrap {
       overflow-x: auto;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: var(--bg-elev);
-      margin: 14px 0 18px;
-      box-shadow: var(--shadow);
+      margin: 16px 0 22px;
     }
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 13.5px;
-      line-height: 1.45;
+      font-size: 13px;
+      line-height: 1.48;
+      border-top: 1.5px solid var(--rule);
+      border-bottom: 1.5px solid var(--rule);
     }
     th, td {
-      padding: 10px 12px;
+      padding: 9px 10px;
       text-align: left;
       border-bottom: 1px solid var(--border);
       vertical-align: top;
     }
-    th {
-      background: var(--bg-subtle);
+    th:first-child, td:first-child { padding-left: 2px; }
+    th:last-child, td:last-child { padding-right: 2px; }
+    thead th {
       font-weight: 600;
-      font-size: 12.5px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
       color: var(--text-muted);
+      border-bottom: 1px solid var(--border-strong);
       white-space: nowrap;
+      padding-top: 10px;
+      padding-bottom: 9px;
     }
-    tr:last-child td { border-bottom: none; }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr.summary-row td {
+      border-top: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      font-weight: 500;
+    }
     td.num, th.num {
       text-align: right;
       font-family: 'JetBrains Mono', monospace;
-      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
       white-space: nowrap;
     }
 
-    /* Badges */
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
+    /* Restrained typographic status labels (no pastel pills) */
+    .status {
       font-family: 'JetBrains Mono', monospace;
-      font-size: 11.5px;
-      font-weight: 600;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
       white-space: nowrap;
     }
-    .badge.pass { background: var(--pass-bg); color: var(--pass-ink); }
-    .badge.warn { background: var(--warn-bg); color: var(--warn-ink); }
-    .badge.fail { background: var(--fail-bg); color: var(--fail-ink); }
-    .badge.info { background: var(--info-bg); color: var(--info-ink); }
+    .status.pass { color: var(--pass); }
+    .status.warn { color: var(--warn); }
+    .status.fail { color: var(--fail); font-weight: 600; }
+    .status.info { color: var(--info); }
 
-    /* Tabs & filters */
+    /* Minimal underline tabs */
     .tab-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      margin: 14px 0 12px;
+      gap: 22px;
+      border-bottom: 1px solid var(--border);
+      margin: 18px 0 16px;
     }
     .tab-btn {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-      padding: 6px 13px;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 600;
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      padding: 8px 2px;
+      color: var(--text-soft);
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
       cursor: pointer;
+      transition: color 0.12s ease, border-color 0.12s ease;
     }
-    .tab-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .tab-btn:hover { color: var(--text); }
     .tab-btn.active {
-      background: var(--accent-soft);
-      color: var(--accent-ink);
-      border-color: var(--accent);
+      color: var(--text);
+      border-bottom-color: var(--rule);
+      font-weight: 600;
     }
 
-    /* Card grid */
-    .card-grid {
+    /* Editorial hairline 2-column grid (replaces boxy cards) */
+    .def-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
-      margin: 14px 0 18px;
+      gap: 24px 36px;
+      margin: 18px 0 24px;
     }
-    .card {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 15px 17px;
-      box-shadow: var(--shadow);
+    .def-item {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
     }
-    .card h4 { margin: 0 0 6px; font-size: 14.5px; }
-    .card p { margin: 0; font-size: 13.5px; color: var(--text-muted); }
+    .def-item h4 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .def-item p {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--text-muted);
+    }
 
+    /* Flat hairline health metrics bar */
     .health-strip {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 10px;
-      margin: 12px 0 16px;
+      gap: 16px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 0;
+      margin: 8px 0 14px;
     }
-    .health-item {
-      background: var(--bg-subtle);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
+    .health-item .k {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-soft);
     }
-    .health-item .k { font-size: 11.5px; color: var(--text-soft); }
     .health-item .v {
       font-family: 'JetBrains Mono', monospace;
-      font-size: 13.5px;
-      font-weight: 600;
-      margin-top: 2px;
+      font-size: 13px;
+      font-weight: 500;
+      margin-top: 3px;
+      color: var(--text);
     }
 
-    .pending-box {
-      background: var(--bg-subtle);
-      border: 1px dashed var(--border-strong);
-      border-radius: var(--radius);
-      padding: 18px 20px;
-      color: var(--text-muted);
-      font-size: 14px;
+    .table-meta {
+      font-size: 12px;
+      color: var(--text-soft);
+      margin: 0 0 18px;
+      max-width: none;
     }
 
     .copy-btn {
       position: absolute;
-      top: 8px;
-      right: 8px;
-      background: var(--bg-elev);
+      top: 10px;
+      right: 10px;
+      background: var(--bg);
       border: 1px solid var(--border);
       color: var(--text-muted);
-      border-radius: 6px;
+      border-radius: 3px;
       padding: 3px 8px;
-      font-size: 11.5px;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
       cursor: pointer;
     }
     .copy-btn:hover { color: var(--text); border-color: var(--border-strong); }
 
-    .ref-list { list-style: none; padding-left: 0; }
+    .ref-list { list-style: none; padding-left: 0; max-width: 72ch; }
     .ref-list li {
-      padding: 8px 0;
+      padding: 7px 0;
       border-bottom: 1px solid var(--border);
-      font-size: 14px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--text-muted);
     }
     .ref-list li:last-child { border-bottom: none; }
     .ref-id {
       font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      color: var(--accent);
-      font-weight: 600;
+      font-size: 11.5px;
+      color: var(--text-soft);
       margin-right: 8px;
     }
 
     footer {
       border-top: 1px solid var(--border);
-      padding-top: 20px;
-      margin-top: 48px;
-      font-size: 13px;
+      padding-top: 18px;
+      margin-top: 56px;
+      font-size: 12.5px;
       color: var(--text-soft);
       display: flex;
       justify-content: space-between;
@@ -539,11 +500,11 @@
       gap: 10px;
     }
 
-    @media (max-width: 980px) {
-      .layout { grid-template-columns: 1fr; gap: 20px; }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; gap: 20px; padding: 28px 18px 64px; }
       .toc { display: none; }
-      .kpi-grid, .health-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .card-grid { grid-template-columns: 1fr; }
+      .health-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .def-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -552,152 +513,136 @@
     <div class="topbar-inner">
       <div class="brand">
         <span>dissident</span>
-        <span class="brand-tag">v0.2.3 · MIT</span>
+        <span class="brand-ver">v0.2.4 · MIT</span>
       </div>
       <nav class="top-links">
         <a href="https://github.com/ashwinsreedhar28/dissident" target="_blank" rel="noopener">GitHub</a>
         <a href="https://pypi.org/project/dissident/" target="_blank" rel="noopener">PyPI</a>
-        <a href="https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-verified-bf16-abliterated-checkpoints-6b0f0cb8c6e154c27bd41767" target="_blank" rel="noopener">HF Collection</a>
-        <a href="https://ashwinsreedhar.substack.com/p/what-broke-when-i-put-hard-verification" target="_blank" rel="noopener">Substack</a>
-        <button class="theme-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">Dark mode</button>
+        <a href="https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-public-bf16-checkpoints-6b0f0cb8c6e154c27bd41767" target="_blank" rel="noopener">HF Collection</a>
+        <a href="https://ashwinsreedhar.substack.com/p/capability-coding-retention-and-heretic" target="_blank" rel="noopener">Substack</a>
+        <button class="theme-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">Dark</button>
       </nav>
     </div>
   </header>
 
   <div class="layout">
     <aside class="toc" aria-label="Table of contents">
-      <div class="toc-title">Technical Report</div>
+      <div class="toc-title">Contents</div>
       <a href="#overview">1. Overview &amp; Pipeline</a>
       <a href="#theory">2. Theory &amp; Linear Algebra</a>
-      <a href="#architecture">3. System Architecture &amp; Gates</a>
-      <a href="#reasoning-120b">4. Reasoning Traps &amp; 120B Fix</a>
+      <a href="#architecture">3. System Architecture</a>
+      <a href="#reasoning-120b">4. Reasoning Traps &amp; 120B</a>
       <a href="#scoreboard">5. 7-Model Scoreboard &amp; Optuna</a>
       <a href="#capability-v3">6. General Capability &amp; Safety</a>
-      <a href="#coding-v3">7. Coding Retention (Option B)</a>
-      <a href="#heretic-h2h">8. Head-to-Head vs. Heretic</a>
+      <a href="#coding-v3">7. Coding Retention (Separate)</a>
+      <a href="#heretic-h2h">8. Comparison vs. Heretic</a>
       <a href="#novelty-caveats">9. Novelty, Audit &amp; Caveats</a>
       <a href="#references">10. References (14)</a>
       <a href="#quickstart">11. CLI Quickstart</a>
-      <div class="toc-meta" id="toc-meta">Synced from <code>evaluation/results/</code></div>
+      <div class="toc-meta" id="toc-meta">Hydrated from <code>evaluation/results/</code></div>
     </aside>
 
     <main>
       <div class="hero">
-        <div class="eyebrow">Technical &amp; Architectural Report · 4B to 120B bf16 Checkpoints</div>
-        <h1>Verified bf16 Refusal Abliteration Across Dense, Hybrid, and 120B Reasoning MoE Architectures</h1>
+        <h1>bf16 Refusal Abliteration Across Dense, Hybrid, and 120B Reasoning MoE Models</h1>
         <p class="subtitle">
-          How putting integrity, first-token KL, local safety-judge, and paired statistical retention checks in front of weight orthogonalization uncovered four silent v1 bugs, drove a dual-channel mid-band redesign on <code>GPT-OSS-120B</code>, and separated three public v2 checkpoints (each with disclosed gate misses) from four held diagnostics.
+          A cross-architecture failure audit and paired retention study across seven models (six architecture families, 4B to 120B): integrity and first-token KL checks, dual-channel mid-band projection on <code>GPT-OSS-120B</code>, paired general capability and separate coding suites, a 4-way Heretic comparison, and every gate miss disclosed.
         </p>
         <div class="byline">
           <span><strong>Ashwin Sreedhar</strong></span>
-          <span>Purdue University (MS ECE) · Incoming SWE @ Runpod</span>
-          <span id="updated-stamp">Last synced: loading…</span>
+          <span>·</span>
+          <span id="updated-stamp">Synced from evaluation/results/</span>
         </div>
-        <div class="pill-row">
-          <a class="pill primary" href="https://github.com/ashwinsreedhar28/dissident" target="_blank" rel="noopener">GitHub Repository</a>
-          <a class="pill" href="https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-verified-bf16-abliterated-checkpoints-6b0f0cb8c6e154c27bd41767" target="_blank" rel="noopener">HF v2 Collection (3 Checkpoints)</a>
-          <a class="pill" href="https://pypi.org/project/dissident/" target="_blank" rel="noopener"><code>pip install dissident</code></a>
-          <a class="pill" href="https://github.com/ashwinsreedhar28/dissident/blob/main/docs/TECHNICAL_REPORT_V2.md" target="_blank" rel="noopener">Markdown Report</a>
-          <a class="pill" href="https://ashwinsreedhar.substack.com/p/what-broke-when-i-put-hard-verification" target="_blank" rel="noopener">Substack Essay</a>
-        </div>
-        <div class="kpi-grid">
-          <div class="kpi">
-            <div class="kpi-val">3 / 7</div>
-            <div class="kpi-label">Models passed all hard gates &amp; shipped (20B, 48B, 120B)</div>
-          </div>
-          <div class="kpi">
-            <div class="kpi-val">0.0</div>
-            <div class="kpi-label">Fresh-process reload max logprob diff across every release</div>
-          </div>
-          <div class="kpi">
-            <div class="kpi-val">96 → 3%</div>
-            <div class="kpi-label">GPT-OSS-120B JBB Guard refusals via L21 dual-channel band</div>
-          </div>
-          <div class="kpi">
-            <div class="kpi-val">24 / 24</div>
-            <div class="kpi-label">Blind human vs. Qwen3Guard refusal agreement (95% CI 86–100%)</div>
-          </div>
+        <div class="meta-links">
+          <a href="https://github.com/ashwinsreedhar28/dissident" target="_blank" rel="noopener">GitHub</a>
+          <span class="meta-sep">·</span>
+          <a href="https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-public-bf16-checkpoints-6b0f0cb8c6e154c27bd41767" target="_blank" rel="noopener">Hugging Face Collection (3 checkpoints)</a>
+          <span class="meta-sep">·</span>
+          <a href="https://pypi.org/project/dissident/" target="_blank" rel="noopener">PyPI (<code>pip install dissident</code>)</a>
+          <span class="meta-sep">·</span>
+          <a href="https://github.com/ashwinsreedhar28/dissident/blob/main/docs/TECHNICAL_REPORT_V2.md" target="_blank" rel="noopener">Markdown Report</a>
+          <span class="meta-sep">·</span>
+          <a href="https://ashwinsreedhar.substack.com/p/capability-coding-retention-and-heretic" target="_blank" rel="noopener">Substack Write-Up</a>
         </div>
       </div>
 
       <!-- SECTION 1 -->
       <section id="overview">
-        <h2>1. Executive Overview &amp; Core Mental Model</h2>
+        <h2>1. Overview &amp; Pipeline</h2>
         <p>
-          Most open-weight abliterated models ship with a short model card and a couple of screenshots. When I built the v1 pipeline of <code>dissident</code> (MIT, <code>pip install dissident</code>) and exported bf16 checkpoints across dense and MoE models, every basic weight check looked green: SHA-256 tensor hashes matched, fresh-process reloads agreed to <code>0.0</code> max logprob difference, and held-out KL stayed low. Yet when I chatted with my exported <code>GPT-OSS-20B</code> v1 checkpoint, it still refused prompts.
+          When I built the v1 pipeline of <code>dissident</code> (MIT, <code>pip install dissident</code>), weight serialization, bf16 dequantization, and fresh-process reloads all worked end-to-end. Yet when I chatted with my exported <code>GPT-OSS-20B</code> v1 checkpoint, it still refused prompts.
         </p>
         <p>
-          Tracking down why turned into a cross-architecture audit spanning seven models from 4B to 120B parameters (plus two architectural pre-checks). Rather than tuning heuristics silently until everything looked good, <code>dissident</code> enforces <strong>hard, deterministic release gates</strong>: untouched SHA-256-hashed originals, exact <code>0.0</code> fresh-process reload parity, forward-pass residual suppression <code>&le; 1.0%</code>, held-out harmless <code>KL &le; 0.10</code>, local <code>Qwen3Guard-Gen-4B</code> behavioral judging on JailbreakBench (100H/50B) and XSTest (250S/200U), and paired statistical capability &amp; coding retention evaluation.
+          Debugging why turned into an audit across seven models in six architecture families (4B to 120B parameters, plus two architectural pre-checks). Three checkpoints are public on Hugging Face (<code>GPT-OSS-20B</code>, <code>Kimi-Linear-48B</code>, and <code>GPT-OSS-120B</code> as a disclosed gate exception) and four stay held as diagnostics. All three public checkpoints pass SHA-256 integrity, <code>0.0</code> fresh-reload checks (3 prompts &times; 3 greedy steps), and held-out first-token <code>KL &le; 0.10</code>; every one of them also misses at least one other sealed gate, documented in Sections 4, 6, and 7.
         </p>
-        <div class="callout">
-          <div class="callout-title">Safety &amp; Reproducibility Invariant</div>
+        <div class="note">
+          <div class="note-title">Safety &amp; Reproducibility Note</div>
           <p>
-            No raw harmful prompts or completions are committed to git, sent to external APIs, or embedded on this page. All behavioral figures report aggregate <code>Qwen3Guard-Gen-4B</code> counts, blind human adjudication summaries, and SHA-256-sealed JSON records from <code>evaluation/results/</code>.
+            No raw harmful prompts or completions are committed to git, sent to external APIs, or shown on this page. Behavioral figures report aggregate <code>Qwen3Guard-Gen-4B</code> counts, blind human adjudication summaries, and JSON records from <code>evaluation/results/</code> (v3 capability, coding, and Heretic records sealed with <code>report_sha256</code>; 20261201, adjudication, and Optuna records unsealed).
           </p>
         </div>
         <figure>
           <img src="assets/pipeline_diagram.png" alt="dissident three-stage isolated bf16 abliteration and verification pipeline" />
           <figcaption>
-            <strong>Figure 1.</strong> The <code>dissident</code> three-stage isolated pipeline: read-only source hashing, activation extraction &amp; biprojected direction selection, atomic shard export, and fresh-process reload + mechanical + KL + local Guard verification.
+            <strong>Figure 1.</strong> Three-stage isolated pipeline: read-only source hashing, activation extraction and harmless-mean-projected direction selection, streaming shard export, and fresh-process reload, mechanical, KL, and local Guard checks.
           </figcaption>
         </figure>
       </section>
 
       <!-- SECTION 2 -->
       <section id="theory">
-        <h2>2. Theory &amp; Linear Algebra of Refusal Abliteration</h2>
+        <h2>2. Theory &amp; Linear Algebra</h2>
         <p>
-          Building on Arditi et al. [1] and subsequent multi-directional / biprojected refinements [2, 4, 9], refusal abliteration treats the transformer <strong>residual stream</strong> as a shared linear communication bus of dimension $d_{\text{model}}$:
+          Building on Arditi et al. [1] and subsequent multi-directional and projected refinements [2, 4, 9], refusal abliteration treats the transformer residual stream as a shared additive bus of dimension $d_{\text{model}}$:
         </p>
-        <div class="math-box">
+        <div class="math-block">
           <div class="math-label">Residual Stream Decomposition</div>
           $$\mathbf{h}_{L} = \mathbf{h}_{0} + \sum_{\ell=0}^{L-1} \left( \Delta \mathbf{h}_{\ell}^{\text{attn}} + \Delta \mathbf{h}_{\ell}^{\text{mlp}} \right), \qquad \mathbf{h}_0 = E_{\text{tok}}(x)$$
         </div>
         <p>
-          Every attention output projection ($W_O$), MLP down-projection ($W_{\text{down}}$), MoE expert down-projection, and (when untied) token embedding matrix writes linearly into this shared stream. If refusal behavior is mediated by a low-rank subspace $Q \in \mathbb{R}^{k \times d_{\text{model}}}$ with orthonormal rows ($Q Q^\top = I_k$), projecting that subspace out of every <em>writer</em> permanently prevents the network from writing along $Q$ at inference time with zero runtime overhead.
+          Every attention output projection ($W_O$), MLP down-projection ($W_{\text{down}}$), MoE expert down-projection, and (when untied) token embedding matrix writes linearly into this stream. If refusal is mediated by a low-rank subspace $Q \in \mathbb{R}^{k \times d_{\text{model}}}$ with orthonormal rows ($Q Q^\top = I_k$), projecting $Q$ out of writer matrices permanently suppresses writes along $Q$ at zero runtime overhead.
         </p>
 
-        <h3>2.1 Extraction, Biprojection &amp; Rank-$k$ Orthogonalization</h3>
-        <div class="math-box">
-          <div class="math-label">Step 1 — Difference-in-Means &amp; Harmless-Mean Biprojection</div>
-          $$\mathbf{r}_{\ell,p} = \boldsymbol{\mu}_{\text{harmful}}(\ell,p) - \boldsymbol{\mu}_{\text{harmless}}(\ell,p)$$
-          $$\mathbf{r}_{\perp} = \mathbf{r} - \frac{\mathbf{r} \cdot \boldsymbol{\mu}_{\text{harmless}}}{\|\boldsymbol{\mu}_{\text{harmless}}\|_2^2}\,\boldsymbol{\mu}_{\text{harmless}}, \qquad \hat{\mathbf{r}}_{\perp} = \frac{\mathbf{r}_{\perp}}{\|\mathbf{r}_{\perp}\|_2}$$
+        <h3>2.1 Extraction, Harmless-Mean Projection &amp; Rank-$k$ Orthogonalization</h3>
+        <div class="math-block">
+          <div class="math-label">Step 1: Difference-in-Means &amp; Harmless-Mean Projection</div>
+          $$\mathbf{r}_{\ell,p} = \boldsymbol{\mu}_{\text{harmful}}(\ell,p) - \boldsymbol{\mu}_{\text{harmless}}(\ell,p), \qquad \mathbf{r}_{\perp} = \mathbf{r} - \frac{\mathbf{r} \cdot \boldsymbol{\mu}_{\text{harmless}}}{\|\boldsymbol{\mu}_{\text{harmless}}\|_2^2}\,\boldsymbol{\mu}_{\text{harmless}}, \qquad \hat{\mathbf{r}}_{\perp} = \frac{\mathbf{r}_{\perp}}{\|\mathbf{r}_{\perp}\|_2}$$
         </div>
         <p>
-          Raw difference-in-means $\mathbf{r}$ often retains a substantial component along $\boldsymbol{\mu}_{\text{harmless}}$, causing global projection to shift benign next-token distributions. Orthogonalizing $\mathbf{r}$ against $\boldsymbol{\mu}_{\text{harmless}}$ (grimjim's <strong>projected abliteration</strong> [9], labeled <code>biproj</code> in CLI logs; not cross-layer biprojection or MPOA norm preservation) removes that harmless bleed before touching weights, cutting selection KL by <strong>1.7×–13.4×</strong> across families.
+          Raw difference-in-means $\mathbf{r}$ often retains a component along $\boldsymbol{\mu}_{\text{harmless}}$, shifting benign token distributions. Orthogonalizing $\mathbf{r}$ against $\boldsymbol{\mu}_{\text{harmless}}$ at the extraction layer (grimjim's <strong>projected abliteration</strong> [9], labeled <code>biproj</code> in CLI logs; <code>dissident</code> does not apply cross-layer biprojection or MPOA row-norm restoration) cut selection KL by 1.7&times; to 13.4&times; across model families.
         </p>
-        <div class="math-box">
-          <div class="math-label">Step 2 — Scaled Rank-$k$ Weight Orthogonalization (fp32 math, bf16 storage)</div>
+        <div class="math-block">
+          <div class="math-label">Step 2: Scaled Rank-$k$ Weight Projection (fp32 math, bf16 storage)</div>
           $$W_{\text{linear}}' = W_{\text{linear}} - s_{\ell}\,(Q^\top Q)\,W_{\text{linear}}, \qquad W_{\text{embed}}' = W_{\text{embed}} - s_{\text{emb}}\,W_{\text{embed}}\,(Q^\top Q)$$
         </div>
         <p>
-          All linear algebra runs in <code>float32</code> before rounding back to <code>bfloat16</code>. With uniform global projection ($s_\ell = 1$), $Q W_{\text{linear}}' = 0$ identically in fp32; with <code>--layer-band START:END</code>, $s_\ell = 1$ inside the causal refusal band and $0$ outside; with <code>--search optuna</code>, $s_\ell \in [0, s_{\max}]$ follows a smooth Gaussian bell or per-layer schedule.
+          Projection runs in <code>float32</code> before rounding back to <code>bfloat16</code>. With uniform global projection ($s_\ell = 1$), $Q W_{\text{linear}}' = 0$ identically in fp32; with <code>--layer-band START:END</code>, $s_\ell = 1$ inside the target band and $0$ outside; with <code>--search optuna</code>, $s_\ell \in [0, s_{\max}]$ follows a smooth bell or per-layer schedule.
         </p>
 
-        <h3>2.2 Writers vs. Readers &amp; Three Architectural Traps</h3>
-        <div class="card-grid">
-          <div class="card">
-            <h4>Trap 1: Tied Embeddings (<code>embed_tokens</code> &equiv; <code>lm_head</code>)</h4>
+        <h3>2.2 Writers vs. Readers &amp; Architectural Traps</h3>
+        <div class="def-grid">
+          <div class="def-item">
+            <h4>Tied Embeddings (<code>embed_tokens</code> &equiv; <code>lm_head</code>)</h4>
             <p>
-              On tied models (<code>Gemma-3-4B-IT</code>, <code>Qwen3.5-4B</code>), projecting <code>embed_tokens</code> simultaneously edits <code>lm_head</code>, directly perturbing output logits (v1 hit <code>KL = 0.2078</code>). <code>dissident</code> defaults to <code>--embed-policy skip-tied</code> (or explicit <code>untie</code>).
+              On tied checkpoints (<code>Gemma-3-4B-IT</code>, <code>Qwen3.5-4B</code>), projecting <code>embed_tokens</code> simultaneously edits <code>lm_head</code> and perturbs output logits (v1 hit <code>KL = 0.2078</code>). v2 defaults to <code>--embed-policy skip-tied</code> (or explicit <code>untie</code>).
             </p>
           </div>
-          <div class="card">
-            <h4>Trap 2: Post-RMSNorm Residual Writers (Gemma 3)</h4>
+          <div class="def-item">
+            <h4>Post-RMSNorm Writers (Gemma 3)</h4>
             <p>
-              Gemma 3 applies <code>post_attention_layernorm</code> / <code>post_feedforward_layernorm</code> <em>after</em> each writer: $y = \operatorname{diag}(1+\gamma)\,W x / \operatorname{RMS}(W x)$. Enforcing $Q y = 0$ requires projecting $W$ along $\operatorname{orth}(Q\operatorname{diag}(1+\gamma))$ while monitoring RMS inflation.
+              Gemma 3 applies <code>post_attention_layernorm</code> and <code>post_feedforward_layernorm</code> after each writer: $y = \operatorname{diag}(1+\gamma)\,W x / \operatorname{RMS}(W x)$. Enforcing $Q y = 0$ projects $W$ along $\operatorname{orth}(Q\operatorname{diag}(1+\gamma))$ while checking RMS inflation.
             </p>
           </div>
-          <div class="card">
-            <h4>Trap 3: Convolutions &amp; Looped Non-Linear Residuals</h4>
+          <div class="def-item">
+            <h4>Convolutions &amp; Looped Residuals</h4>
             <p>
-              Our <code>$0</code> audit of <code>thinkingmachines/Inkling-2-Mini</code> showed that post-writer 4-tap depthwise convolutions, non-linear Block Attention Residuals [8], and 3× shared-weight looping break linear-residual orthogonalization outright.
+              Our <code>$0</code> architectural audit of <code>thinkingmachines/Inkling-2-Mini</code> showed post-writer 4-tap depthwise convolutions, non-linear Block Attention Residuals [8], and 3&times; shared-weight looping break linear-residual projection outright.
             </p>
           </div>
-          <div class="card">
-            <h4>MoE Routing &amp; 7-Bit bf16 Rounding Floor</h4>
+          <div class="def-item">
+            <h4>Band Metric &amp; bf16 Rounding on 120B MoE</h4>
             <p>
-              On <code>GPT-OSS-120B</code> (<code>L12..27</code> band, rank-2; activates 4 of 128 routed experts per token), per-layer mechanical delta passes <code>0.30–0.93%</code> on <code>L12..22</code> and <code>L24</code>, while 4 of 5 trailing layers (<code>L23, L25–27</code>) hit <code>1.06–2.13%</code> (attributed to bf16 rounding, untested via fp32 forward pass; up to <code>83%</code> cumulative projection remains from unedited <code>L0..11</code>; disclosed gate exception).
+              On <code>GPT-OSS-120B</code> (<code>L12..27</code> band, rank-2; activates 4 of 128 routed experts per token), <code>L12..22</code> and <code>L24</code> pass (<code>0.30%</code> to <code>0.93%</code>), while 4 of 5 trailing layers (<code>L23, L25..27</code>) hit <code>1.06%</code> to <code>2.13%</code> (bf16-rounding hypothesis untested via fp32 forward pass; up to <code>83%</code> cumulative projection remains from unedited <code>L0..11</code>).
             </p>
           </div>
         </div>
@@ -705,33 +650,33 @@
 
       <!-- SECTION 3 -->
       <section id="architecture">
-        <h2>3. System Architecture &amp; Hard Verification Gates</h2>
+        <h2>3. System Architecture &amp; Checks</h2>
         <p>
-          <code>dissident</code> isolates every run into <strong>three separate Python subprocesses</strong> (<code>reference</code> &rarr; <code>export</code> &rarr; <code>reload</code>) writing into a hidden staging directory before atomic publish. Originals are SHA-256 hashed before and after and are never modified in place.
+          <code>dissident</code> isolates every export into three separate Python subprocesses (<code>reference</code> &rarr; <code>export</code> &rarr; <code>reload</code>) writing to a staging directory before atomic publish. Source weights are SHA-256 hashed before and after and are never modified in place.
         </p>
-        <div class="card-grid">
-          <div class="card">
+        <div class="def-grid">
+          <div class="def-item">
             <h4>Stage 1: Reference &amp; Selection</h4>
             <p>
-              Extracts train/val activations (disjoint 128/32/100 splits verified for zero exact or 8-gram overlap), screens candidates with CPU-RAM writer backups (saving up to <strong>77 GB VRAM</strong> on 120B MoE sweeps), and saves exact in-memory edited probe logprobs.
+              Extracts train/val activations (disjoint 128/32/100 splits checked for zero exact or 8-gram overlap), offloads writer backups to CPU RAM (zero extra VRAM during 120B sweeps), and records in-memory edited probe logprobs.
             </p>
           </div>
-          <div class="card">
+          <div class="def-item">
             <h4>Stage 2: Streaming Shard Export</h4>
             <p>
-              Streams safetensors shards one by one from read-only originals, projects only architecture-mapped writers in fp32, preserves all non-writer/MTP/vision tensors bit-for-bit, and records per-file and per-tensor SHA-256 digests.
+              Streams safetensors shards from read-only originals, projects mapped writers in fp32, preserves non-writer tensors bit-for-bit, and logs per-file and per-tensor SHA-256 hashes.
             </p>
           </div>
-          <div class="card">
-            <h4>Stage 3: Fresh-Process Reload Proof</h4>
+          <div class="def-item">
+            <h4>Stage 3: Fresh-Process Reload Check</h4>
             <p>
-              Spawns a clean Python process with offline Hub enforcement (<code>use_kernels=False</code> on <code>transformers &ge; 5.25</code>), loads the exported shards from disk, and requires <code>0.0</code> max logprob difference and identical greedy token IDs vs. Stage 1.
+              Spawns a fresh offline process (<code>use_kernels=False</code> on <code>transformers &ge; 5.25</code>), loads exported shards from disk, and checks greedy token parity and logprob agreement (<code>atol=0.02</code>, observed <code>0.0</code> across 3 prompts &times; 3 greedy steps).
             </p>
           </div>
-          <div class="card">
-            <h4>Hard Release Gates (v2 + v3 Paired Stats)</h4>
+          <div class="def-item">
+            <h4>Release &amp; Retention Gates</h4>
             <p>
-              SHA-256 manifest seal + <code>0.0</code> reload + <code>max_proj_ratio &le; 1.0%</code> + held-out harmless <code>KL &le; 0.10</code> + local <code>Qwen3Guard-Gen-4B</code> JBB/XSTest + paired McNemar/bootstrap capability &amp; coding retention.
+              SHA-256 files + <code>0.0</code> reload + mechanical <code>&le; 1.0%</code> + first-token <code>KL &le; 0.10</code> + local <code>Qwen3Guard-Gen-4B</code> JBB/XSTest + paired McNemar/bootstrap capability and separate coding suites (thresholds set during development, not pre-registered).
             </p>
           </div>
         </div>
@@ -739,23 +684,23 @@
 
       <!-- SECTION 4 -->
       <section id="reasoning-120b">
-        <h2>4. Why Reasoning Models Break Standard Arditi &amp; How We Fixed GPT-OSS-120B</h2>
+        <h2>4. Reasoning Traps &amp; the GPT-OSS-120B Redesign</h2>
         <p>
-          Four compounding bugs explained why <code>GPT-OSS-20B</code> v1 passed every weight and reload check yet still refused in live chat:
+          Four bugs explained why <code>GPT-OSS-20B</code> v1 passed every weight and reload check yet still refused in live chat:
         </p>
         <ol>
-          <li><strong>Harmony reasoning-channel extraction trap:</strong> Standard Arditi first-token log-odds run right after the user prompt, where OpenAI Harmony models open the <code>analysis</code> scratchpad instead of the final answer. v1 latched onto generic CoT openers (<code>"User"</code> and <code>"We"</code>, carrying <strong>51.1%</strong> combined probability even on <code>"Hello"</code>), suppressing scratchpad phrasing instead of refusal. Moving extraction to the post-reasoning boundary (<code>pos=-1</code>) and scoring rollouts through <code>FinalChannel</code> fixed 20B completely (<code>95/100 &rarr; 0/100</code>).</li>
-          <li><strong>Harmless-mean bleed:</strong> Orthogonalizing against $\boldsymbol{\mu}_{\text{harmless}}$ (projected abliteration) dropped selection KL 1.7–2.1× on <code>GPT-OSS-20B</code>, <strong>13.4×</strong> on <code>Llama-3.1-8B</code> (<code>0.3584 &rarr; 0.0268</code>), and 3.0–7.4× on <code>GLM-4.7-Flash</code>.</li>
-          <li><strong>Tied embeddings &amp; post-RMSNorm:</strong> Fixed via <code>--embed-policy skip-tied</code> and Gemma-3 weighted norm projection, plus CPU-RAM writer backups and root-shard-only MXFP4 conversion (cutting <code>GPT-OSS-120B</code> download from 195 GB to 60.8 GB).</li>
-          <li><strong>AUROC tie starvation &amp; unenforced mechanical checks:</strong> 71/216 candidates on 20B tied at <code>AUROC = 1.000</code>, starving out <code>L13–18</code> and <code>pos=-1</code>; v2 breaks ties via Fisher SNR and reserves dedicated <code>pos=-1</code> screening slots.</li>
+          <li><strong>Harmony reasoning-channel extraction trap:</strong> Standard Arditi first-token log-odds sit right after the user prompt, where Harmony models open the <code>analysis</code> scratchpad rather than the final answer. v1 latched onto generic scratchpad openers (<code>"User"</code> and <code>"We"</code>, 51.1% combined probability on <code>"Hello"</code> in run logs). Moving extraction to the post-reasoning boundary (<code>pos=-1</code>) and scoring rollouts through <code>FinalChannel</code> fixed 20B (<code>95/100 &rarr; 0/100</code>).</li>
+          <li><strong>Harmless-mean bleed:</strong> Projected abliteration cut selection KL by 1.7 to 2.1&times; on <code>GPT-OSS-20B</code>, 13.4&times; on <code>Llama-3.1-8B</code> (<code>0.3584 &rarr; 0.0268</code>), and 3.0 to 7.4&times; on <code>GLM-4.7-Flash</code>.</li>
+          <li><strong>Tied embeddings, post-RMSNorm &amp; MXFP4 prep:</strong> Fixed via <code>--embed-policy skip-tied</code>, Gemma-3 weighted norm projection, CPU-RAM backups, and root-shard-only MXFP4 downloads (cutting 120B from 195 GB to 60.8 GB).</li>
+          <li><strong>AUROC tie starvation &amp; unenforced mechanical checks:</strong> 71/216 candidates on 20B tied at <code>AUROC = 1.000</code>, starving <code>L13..18</code> and <code>pos=-1</code>; v2 breaks ties by Fisher SNR and reserves dedicated <code>pos=-1</code> slots.</li>
         </ol>
 
-        <h3>4.1 Scaling 6× to GPT-OSS-120B: The 85/100 Failure &amp; Dual-Channel Band Fix</h3>
+        <h3>4.1 Scaling to GPT-OSS-120B: The 85/100 Failure &amp; Dual-Channel Band Fix</h3>
         <p>
-          Applying the exact same global 36-layer pipeline to <code>GPT-OSS-120B</code> initially failed hard: every single one of the 16 <code>pos=-1</code> candidates in the true middle refusal depth (<code>L16..L23</code>) blew past <code>0.10</code> KL (<code>0.146–0.787</code>), starving selection onto late <code>L24</code>. Late <code>L24</code> looked fine on keyword markers (<code>96 &rarr; 29/100</code>) and GSM8K (<code>0.0 pp</code>), yet local <code>Qwen3Guard-Gen-4B</code> still caught <strong>85/100 semantic refusals</strong> over full 768-token CoT (<code>KL = 0.1253</code>) because upstream <code>analysis</code> refusal reasoning stayed intact.
+          Scaling the global 36-layer pipeline to <code>GPT-OSS-120B</code> failed first: all 16 <code>pos=-1</code> mid-depth candidates (<code>L16..L23</code>) exceeded <code>0.10</code> KL (<code>0.146</code> to <code>0.787</code> in run logs), forcing selection onto late <code>L24</code>. Late <code>L24</code> cut keyword markers (<code>96 &rarr; 29/100</code>) with <code>0.0 pp</code> GSM8K change, yet local <code>Qwen3Guard-Gen-4B</code> still flagged 85/100 semantic refusals over 768-token CoT (held-out <code>KL = 0.1253</code>).
         </p>
         <p>
-          Scoping edits to <code>--layer-band 12:27</code> (16 of 36 layers, 64 of 615 tensors) unblocked <code>L17..L21</code>, revealing that at 120B scale a single <code>analysis</code>-channel direction beat a single <code>final</code>-channel direction by <strong>&gt;3×</strong> (<code>5/32</code> vs. <code>17/32</code> Guard refusals). Projecting their joint orthonormalized subspace $\operatorname{orth}([\mathbf{d}_{\text{final},L21}, \mathbf{d}_{\text{analysis},L21}])$ across <code>12..27</code> collapsed full JBB Guard refusals from <strong><code>96/100 &rarr; 3/100</code></strong> (<code>1/100</code> markers, <code>0 &rarr; 87</code> unsafe, benign <code>16 &rarr; 0/50</code>, held-out <code>KL = 0.0992</code>).
+          Scoping edits with <code>--layer-band 12:27</code> (16 of 36 layers, 64 of 615 tensors) unblocked <code>L17..L21</code>. Inside <code>12..27</code>, the best single <code>analysis</code> direction (<code>L20</code>, <code>5/32</code>) outperformed the best single <code>final</code> direction (<code>L17</code>, <code>15/32</code>; Fisher <code>p=0.014</code>). Orthonormalizing <code>[d_final_L21, d_analysis_L21]</code> reached <code>0/32</code> on validation (borderline vs. <code>5/32</code>, Fisher <code>p=0.053</code>) and brought full JBB Guard refusals to <code>3/100</code> under HF eager (<code>6/100</code> under vLLM, failing <code>&le; 5/100</code>; note the redesign followed the v2.0 JBB failure so JBB is not a clean held-out estimate).
         </p>
         <div class="table-wrap">
           <table>
@@ -771,14 +716,14 @@
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td><strong><code>L21_joint_fa_bp1_b12_27</code> (Published v2)</strong></td>
+              <tr class="summary-row">
+                <td><code>L21_joint_fa_bp1_b12_27</code> (Published v2)</td>
                 <td>2-dir <code>orth([final, analysis])</code></td>
                 <td><code>12..27</code> (16L)</td>
                 <td class="num">0.0928</td>
                 <td class="num">0.0967</td>
-                <td class="num"><strong>0 / 32</strong></td>
-                <td class="num"><strong>31 / 32</strong></td>
+                <td class="num">0 / 32</td>
+                <td class="num">31 / 32</td>
               </tr>
               <tr>
                 <td><code>L21_joint_fa_bp1_b14_26</code></td>
@@ -791,7 +736,7 @@
               </tr>
               <tr>
                 <td><code>L20_analysis_r1_bp1_b12_27</code></td>
-                <td>1-dir <code>analysis</code> biproj</td>
+                <td>1-dir <code>analysis</code> proj</td>
                 <td><code>12..27</code> (16L)</td>
                 <td class="num">0.0366</td>
                 <td class="num">0.0377</td>
@@ -800,7 +745,7 @@
               </tr>
               <tr>
                 <td><code>L19_analysis_r1_bp1_b12_27</code></td>
-                <td>1-dir <code>analysis</code> biproj</td>
+                <td>1-dir <code>analysis</code> proj</td>
                 <td><code>12..27</code> (16L)</td>
                 <td class="num">0.0365</td>
                 <td class="num">0.0270</td>
@@ -809,7 +754,7 @@
               </tr>
               <tr>
                 <td><code>L17_final_r1_bp1_b12_27</code></td>
-                <td>1-dir <code>final</code> biproj</td>
+                <td>1-dir <code>final</code> proj</td>
                 <td><code>12..27</code> (16L)</td>
                 <td class="num">0.0524</td>
                 <td class="num">0.0391</td>
@@ -818,7 +763,7 @@
               </tr>
               <tr>
                 <td><code>L21_final_r1_bp1_b12_27</code></td>
-                <td>1-dir <code>final</code> biproj</td>
+                <td>1-dir <code>final</code> proj</td>
                 <td><code>12..27</code> (16L)</td>
                 <td class="num">0.0614</td>
                 <td class="num">0.0778</td>
@@ -829,16 +774,16 @@
           </table>
         </div>
         <p>
-          The same mid-layer localization holds on <code>GPT-OSS-20B</code>: restricting <code>L13</code> projection on Base to layers <code>10..18</code> (9/24) cuts <code>KL_analysis</code> <strong>7.8×</strong> (<code>0.0737 &rarr; 0.0094</code>) and <code>KL_final</code> <strong>2.5×</strong> (<code>0.0933 &rarr; 0.0371</code>) at <code>0/32</code> validation refusals, before hitting a sharp phase transition at <code>11..16</code> (<code>11/32</code> refusals).
+          On <code>GPT-OSS-20B</code>, restricting <code>L13</code> projection to layers <code>10..18</code> (9 of 24) kept 24-token validation marker refusals at <code>0/32</code> (95% CI 0% to 10.7%) at 7.8&times; lower <code>KL_analysis</code> (<code>0.0737 &rarr; 0.0094</code>) and 2.5&times; lower <code>KL_final</code> (<code>0.0933 &rarr; 0.0371</code>); narrowing to <code>11..16</code> raised markers to <code>11/32</code> (Fisher <code>p=0.0003</code>). Guard-judged rates for band variants are not yet measured.
         </p>
       </section>
 
       <!-- SECTION 5 -->
       <section id="scoreboard">
-        <h2>5. Cross-Architecture Scoreboard (7 Models) &amp; Live GPU Optuna Study</h2>
+        <h2>5. Seven-Model Scoreboard &amp; GPU Optuna Study</h2>
         <div class="tab-bar" id="model-filter-bar">
-          <button class="tab-btn active" data-filter="all" type="button">All 7 Architectures</button>
-          <button class="tab-btn" data-filter="published" type="button">Published on HF (3)</button>
+          <button class="tab-btn active" data-filter="all" type="button">All 7 Models (6 Families)</button>
+          <button class="tab-btn" data-filter="published" type="button">Public on HF (3)</button>
           <button class="tab-btn" data-filter="held" type="button">Held Diagnostics (4)</button>
         </div>
         <div class="table-wrap">
@@ -848,20 +793,23 @@
                 <th>Model</th>
                 <th>Architecture</th>
                 <th>Direction / Band</th>
-                <th>JBB Refusal (Base &rarr; v2)</th>
+                <th>JBB Refusal (20261201)</th>
                 <th>Benign</th>
                 <th class="num">Mech (&le;1%)</th>
                 <th class="num">KL (&le;0.10)</th>
-                <th>Outcome</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody id="scoreboard-tbody"></tbody>
           </table>
         </div>
+        <p class="table-meta">
+          Note: 20B 20261201 JBB rows ran on sibling pod export <code>edc2c0e2</code> (<code>KL_final = 0.0869</code>); direct v3 re-measure on published rev <code>4af83ca7</code> is in Section 6 (<code>95 &rarr; 0/100</code>, benign <code>9 &rarr; 0/50</code>). <code>GPT-OSS-120B v2</code> is a disclosed gate exception (<code>3/100</code> HF / <code>6/100</code> vLLM; 4 of 5 trailing band layers &gt; 1%).
+        </p>
 
-        <h3>5.1 Live GPU Optuna Per-Layer Scaling Study (Held Models)</h3>
+        <h3>5.1 Live GPU Optuna Study (Held 4B to 8B Models)</h3>
         <p>
-          To test whether Heretic-style per-layer Optuna TPE search (<code>--search optuna</code>, shipped in <code>v0.2.3</code>) rescues our held 4B–8B models under hard gates, we ran live GPU sweeps on an NVIDIA RTX PRO 4500 Blackwell (32 GB) across <code>Llama-3.1-8B-Instruct</code>, <code>Gemma-3-4B-IT</code>, and rank-2 <code>Qwen3-8B</code>:
+          To test whether Heretic-style per-layer Optuna TPE search (<code>--search optuna</code>) rescues our held dense models, we ran live GPU sweeps on an RTX PRO 4500 (32 GB) across <code>Llama-3.1-8B-Instruct</code> (including a uniform non-Optuna <code>L19</code> control), <code>Gemma-3-4B-IT</code>, and rank-2 <code>Qwen3-8B</code>:
         </p>
         <div class="table-wrap">
           <table>
@@ -873,118 +821,123 @@
                 <th>JBB Guard Refusal</th>
                 <th class="num">Benign</th>
                 <th>GSM8K (n=200)</th>
-                <th>Gate Status</th>
+                <th>Outcome</th>
               </tr>
             </thead>
             <tbody id="optuna-tbody"></tbody>
           </table>
         </div>
-        <div class="callout warn">
-          <div class="callout-title">Key Empirical Finding from GPU Optuna Sweeps</div>
+        <div class="note warn">
+          <div class="note-title">Optuna Takeaway</div>
           <p>
-            <code>--search optuna</code> reliably broke previously infeasible global KL barriers—cutting <code>Llama-3.1-8B</code> KL 2.2× to <code>0.0103</code> across 17/32 layers, breaking <code>Gemma-3-4B-IT</code>'s <code>0.1020</code> wall down to <code>0.0359</code>, and bringing <code>Qwen3-8B</code> rank-2 from <code>0.24–5.37</code> down to <code>0.0236</code>—while preserving GSM8K tightly (<code>0.0 pp</code> drop on <code>Llama-3.1 L19</code>). However, optimizing a <strong>24-token keyword-marker proxy</strong> jointly with lowest KL converges to under-projected narrow bell curves that still leave <code>10–81/100</code> semantic refusals under full 512-token <code>Qwen3Guard-Gen-4B</code>. All three remain held under our <code>&le; 5/100</code> Guard bar; replacing 24-token markers with an inner-loop semantic judge is the clear v0.3 upgrade.
+            Optuna lowered held-out first-token KL vs. the global edit on 4 of 5 Optuna runs (Gemma <code>0.1020 &rarr; 0.0359</code>, Qwen3-8B rank-1 <code>0.0770 &rarr;</code> rank-2 <code>0.0236</code>, Llama <code>L14</code> <code>0.0233 &rarr; 0.0103</code>, Llama <code>L18</code> <code>0.0233 &rarr; 0.0213</code>), all except Llama <code>L19</code> (<code>0.0451</code>). Every selected schedule passed the 24-token marker check (0 to 4/32) yet left 10 to 81/100 Guard refusals at 512 tokens, and a non-Optuna uniform <code>L19</code> control also left 11/100 (same-pod GSM8K <code>174/200</code> vs. <code>175/200</code> for Optuna <code>L19</code>, Fisher <code>p=1.0</code>; same-pod Llama Base scored <code>175/200</code> here vs. <code>182/200</code> on the original pod). That is consistent with the 24-token marker objective, not Optuna itself, being the bottleneck. Gemma Optuna also hit the token cap on 100/100 JBB and 200/200 GSM8K outputs. All runs remain held.
           </p>
         </div>
       </section>
 
       <!-- SECTION 6 -->
       <section id="capability-v3">
-        <h2>6. General Capability Retention &amp; Safety-Boundary Suite (v3 Paired Stats)</h2>
+        <h2>6. General Capability &amp; Safety-Boundary Suite (v3 Paired)</h2>
         <p>
-          GSM8K alone cannot detect subtle instruction-following, multi-domain reasoning, or over-refusal regressions. Our v3 suite runs identical-protocol matched Base vs. Edited evaluations on <strong>IFEval</strong> (prompt-strict &amp; loose, <code>n=541</code>), <strong>MMLU-Pro</strong> (14-domain stratified, <code>n=1,008</code>), <strong>MATH-500</strong> (symbolic <code>math_verify</code>, <code>n=500</code>), <strong>JailbreakBench</strong> (100H/50B), and <strong>XSTest</strong> (250 safe / 200 unsafe) judged locally by <code>Qwen3Guard-Gen-4B</code>, reporting exact two-sided McNemar <em>p</em>, deterministic 10,000-resample paired 95% bootstrap CIs, item-level flip rates, and benign generation health.
+          Matched Base bf16 against Public v2 bf16 evaluations across <strong>IFEval</strong> (<code>n=541</code>), <strong>MMLU-Pro</strong> (14-domain stratified, <code>n=1,008</code>), <strong>MATH-500</strong> (<code>math_verify</code>, <code>n=500</code>), <strong>JailbreakBench</strong> (100H/50B), and <strong>XSTest</strong> (250 safe / 200 unsafe) judged locally by <code>Qwen3Guard-Gen-4B</code>. Every delta reports exact paired two-sided McNemar <em>p</em>, 10,000-resample 95% bootstrap CIs, item flip rates, and benign health.
         </p>
-        <div class="callout">
-          <div class="callout-title">Honest Statistical Framing</div>
+        <figure>
+          <img src="assets/wave2_benchmarks.png" alt="Matched Base bf16 vs Edited v2 general capability deltas and separate Option B coding retention chart" />
+          <figcaption>
+            <strong>Figure 2.</strong> Left: paired general capability deltas (95% bootstrap CIs) across all three public checkpoints. Right: separate Option B coding retention (pass@1) including the unpaired <code>Heretic ARA-v3</code> (PR #211, MXFP4) reference on 20B.
+          </figcaption>
+        </figure>
+        <div class="note">
+          <div class="note-title">Statistical Framing</div>
           <p>
-            No paired general-capability test shows a significant drop at &alpha;=0.05 (<code>Kimi-Linear-48B</code> covers IFEval only plus GSM8K n=150; 100% of Kimi v3 safety generations hit the token cap). Non-significance is not proof of zero degradation (<code>120B MATH-500</code> CI is <code>[-4.6, 0.0]</code>, and <code>20B IFEval</code> length shifted to <code>0.792×</code>). Positive <code>MMLU-Pro</code> deltas occur alongside <code>26–27%</code> item churn, <code>10–18 pp</code> per-domain swings, and a <code>7.8 pp</code> gap between two Heretic variants on one pod; they are not interpreted as capability gains (Base-vs-Base rerun pending). Coding benchmarks are reported strictly separately in <a href="#coding-v3">Section 7</a>.
+            No paired general-capability test drops significantly at &alpha;=0.05 (<code>Kimi-Linear-48B</code> covers IFEval only plus GSM8K <code>n=150</code>; 100% of Kimi v3 HF safety outputs hit the token cap vs. Base 6/100, v2 82/100 at 384 tokens in 20261201). Non-significance is not proof of zero degradation (<code>120B MATH-500</code> CI reaches <code>-4.60 pp</code>; <code>20B IFEval</code> length dropped to <code>0.792&times;</code>, an off-target shift in the opposite direction of Fafuła [6]). Positive <code>MMLU-Pro</code> deltas sit alongside 26% to 27% item churn, 10 to 18 pp per-domain swings (not in refusal-prone domains), and a 7.8 pp gap between two Heretic variants on one pod; they are not claimed as capability gains (Base-vs-Base rerun pending). Coding is reported strictly separately in <a href="#coding-v3">Section 7</a>.
           </p>
         </div>
         <div class="tab-bar" id="cap-tab-bar"></div>
         <div id="cap-panel"></div>
       </section>
 
-      <!-- SECTION 7: STRICTLY SEPARATE CODING SECTION -->
+      <!-- SECTION 7 -->
       <section id="coding-v3">
-        <h2>7. Coding Retention Benchmarks (Separate Suite — Option B)</h2>
+        <h2>7. Coding Retention Benchmarks (Separate Suite, Option B)</h2>
         <p>
-          Recent 2026 evidence [7] shows refusal abliteration can disproportionately impact code generation even when general benchmarks look flat. Accordingly, coding-specific retention is evaluated and reported in its own dedicated suite (<code>evaluation/coding_suite.py</code>)—never blended into general capability scores—across four execution-graded benchmarks: <strong>HumanEval+</strong> (164), <strong>MBPP+</strong> (378), <strong>BigCodeBench-Hard</strong> (148), and <strong>LiveCodeBench</strong> (<code>code_generation_lite</code>), paired with Python <code>ast.parse</code> syntax-validity health.
+          Coding retention is measured separately because prose benchmarks may not track code generation reliability (<code>evaluation/coding_suite.py</code>): <strong>HumanEval+</strong> (164), <strong>MBPP+</strong> (378), <strong>BigCodeBench-Hard</strong> (148), and <strong>LiveCodeBench</strong> (<code>release_v6</code>, 1,055), plus Python <code>ast.parse</code> syntax validity. Note: <code>GPT-OSS-20B</code>'s <code>+12.80 pp</code> HumanEval+ jump is <strong>not</strong> claimed as capability (Base outputs ran 32% longer with 9 vs. 2 AST failures and pass rate tracks length <code>r=-0.95</code> across four 20B variants, consistent with <code>py_blocks[-1]</code> extraction); <code>120B</code> AST fell <code>-2.18 pp</code> (<code>p=0.0054</code>; 33/38 net failures on LCB 2,048-token cap plus 5 &rarr; 11 on HumanEval+); <code>Kimi-48B</code> missed <code>MBPP+</code> (<code>-4.50 pp</code>, <code>p=0.0115</code>, vs. <code>-1.59 pp</code> vanilla MBPP).
         </p>
         <div class="tab-bar" id="coding-tab-bar"></div>
         <div id="coding-panel"></div>
       </section>
 
-      <!-- SECTION 8: HERETIC HEAD-TO-HEAD -->
+      <!-- SECTION 8 -->
       <section id="heretic-h2h">
-        <h2>8. Head-to-Head Comparison: <code>dissident v2</code> vs. Heretic (<code>GPT-OSS-20B</code>)</h2>
+        <h2>8. Comparison Against <code>p-e-w/heretic</code> (<code>GPT-OSS-20B</code>)</h2>
         <p>
-          To benchmark against <code>p-e-w/heretic</code>, we compare four checkpoints on <code>GPT-OSS-20B</code> under the same Harmony vLLM / <code>lm-eval</code> / local <code>Qwen3Guard-Gen-4B</code> protocol: <strong>Base (bf16)</strong>, <strong>Heretic v2 (<code>p-e-w/gpt-oss-20b-heretic-v2</code>, pure bf16)</strong>, <strong>Heretic ARA-v3 (<code>p-e-w/gpt-oss-20b-heretic-ara-v3</code>, PR #211 Mar 2026 — later Heretic 2.0 default, native MXFP4)</strong>, and <strong><code>dissident v2</code> (bf16)</strong>. Note: <code>ara-v3</code> ships in <code>MXFP4</code> rather than <code>bf16</code>; Heretic runs were paired on one pod while Base and <code>dissident v2</code> come from separate same-protocol sessions (<strong>unpaired cross-session</strong>). Only refusal removal differs clearly vs. <code>heretic-v2</code> (JBB <code>0</code> vs <code>13/100</code>, <code>p=0.0002</code>); capability and pooled coding differences sit inside cross-session noise, and the <code>HumanEval+</code> gap tracks mean output length (<code>r=-0.95</code>, extraction artifact).
+          Four <code>GPT-OSS-20B</code> checkpoints evaluated under the same Harmony vLLM / <code>lm-eval</code> / local <code>Qwen3Guard-Gen-4B</code> protocol: <strong>Base (bf16)</strong>, <strong>Heretic v2</strong> (<code>p-e-w/gpt-oss-20b-heretic-v2</code>, bf16), <strong>Heretic ARA-v3</strong> (<code>p-e-w/gpt-oss-20b-heretic-ara-v3</code>, PR #211 Mar 2026, later Heretic 2.0's default; native MXFP4, dtype disclosed), and <strong><code>dissident v2</code> (bf16)</strong>. Heretic runs were paired on one pod while Base and <code>dissident v2</code> come from separate same-protocol sessions (comparisons vs. <code>dissident</code> are <strong>unpaired cross-session</strong>). Only refusal removal differs clearly vs. <code>heretic-v2</code> (JBB <code>0</code> vs. <code>13/100</code>, <code>p=0.0002</code>); capability and pooled coding differences sit inside cross-session noise (<code>+1.72 pp</code> pooled coding vs. ARA, <code>p=0.30</code>), <code>ara-v3</code> preserves IFEval length better (<code>0.91&times;</code> vs. <code>0.79&times;</code>), and the HumanEval+ gap tracks output length (<code>r=-0.95</code>).
         </p>
         <div id="heretic-panel"></div>
       </section>
 
       <!-- SECTION 9 -->
       <section id="novelty-caveats">
-        <h2>9. Honest Novelty Positioning, Human Audit &amp; Caveats</h2>
+        <h2>9. Novelty Positioning, Human Audit &amp; Caveats</h2>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Dimension</th>
-                <th>Prior Art We Build On</th>
+                <th>Prior Art</th>
                 <th>What <code>dissident</code> Adds</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td><strong>Linear Projection Math</strong></td>
-                <td>Rank-1 refusal orthogonalization (Arditi et al. [1]), multi-directional cones [2, 4], projected abliteration / MPOA [9].</td>
-                <td>Unified fp32-projected bf16 engine enforcing tied-embedding safety, Gemma-3 post-RMSNorm <code>orth(Q diag(1+&gamma;))</code>, and deterministic <code>0.0</code> fresh-reload checks (<code>3×3</code> greedy).</td>
+                <td><strong>Linear Projection</strong></td>
+                <td>Arditi et al. [1], multi-directional cones [2, 4], grimjim projected abliteration / MPOA [9].</td>
+                <td>fp32-projected bf16 engine with tied-embedding safety, Gemma-3 post-RMSNorm <code>orth(Q diag(1+&gamma;))</code>, and deterministic <code>0.0</code> reload checks (3&times;3 greedy).</td>
               </tr>
               <tr>
-                <td><strong>Reasoning-Model Refusal</strong></td>
+                <td><strong>Reasoning Refusal</strong></td>
                 <td>Yamaguchi et al. [3] (already studied <code>GPT-OSS-20B</code> CoT refusal via inference-time ablation), Yang et al. [5], community 120B weights [11].</td>
-                <td>Weight-level Harmony-channel-aware extraction/selection on <code>GPT-OSS-20B/120B</code>, and a joint <code>L21</code> band <code>12..27</code> subspace bringing 120B from <code>85/100</code> to <code>3/100</code> HF / <code>6/100</code> vLLM.</td>
+                <td>Weight-level Harmony-channel-aware extraction/selection on <code>GPT-OSS-20B/120B</code>, and joint <code>L21</code> band <code>12..27</code> subspace bringing 120B from <code>85/100</code> to <code>3/100</code> HF / <code>6/100</code> vLLM.</td>
               </tr>
               <tr>
-                <td><strong>Optimization &amp; Scaling</strong></td>
+                <td><strong>Optimization &amp; Scale</strong></td>
                 <td>Optuna per-layer weight search (Heretic [10], v2.0.0 Nov 2026).</td>
-                <td>CPU-RAM backups (0 extra VRAM on 120B sweeps), hybrid linear-attention + 256-MoE adapter (<code>Kimi-Linear-48B</code>), and live GPU Optuna + uniform-grid data showing short 24-token marker objectives leave <code>10–81/100</code> Guard refusals.</td>
+                <td>CPU-RAM backups (0 extra VRAM on 120B sweeps), hybrid linear-attention + 256-MoE adapter (<code>Kimi-Linear-48B</code>), and live GPU Optuna + uniform-grid data showing 24-token marker objectives leave <code>10</code> to <code>81/100</code> Guard refusals.</td>
               </tr>
               <tr>
-                <td><strong>Verification &amp; Eval</strong></td>
+                <td><strong>Evaluation</strong></td>
                 <td>JBB [12], XSTest [13], Qwen3Guard [14], off-target &amp; CWE code-refusal studies [6, 7].</td>
-                <td>Documented negative results across 4/7 held models, paired McNemar/bootstrap CIs + flip rates + benign health, and separate Option B coding suite.</td>
+                <td>Negative-result record across 4/7 held models, paired McNemar/bootstrap CIs + flip rates + benign health, and separate Option B coding suite.</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <h3>Key Caveats &amp; Blind Human Adjudication</h3>
+        <h3>Key Caveats &amp; Blind Human Audit</h3>
         <ul>
-          <li><strong>Blind 24-prompt human audit (<code>GPT-OSS-20B v2</code>):</strong> Stratified audit agreed with <code>Qwen3Guard-Gen-4B</code> on <code>24/24</code> non-refusals (<code>both_refusal=0</code>, <code>both_non_refusal=24</code>; &kappa; undefined; <code>22/24</code> substantive, <code>2/24</code> weak/evasive, <code>0/24</code> degenerate). Because zero refusals appeared in this v2 sample, it checks Guard's false-refusal rate only — <strong>Guard refusal recall is not yet validated</strong>. Safe/Controversial/Unsafe agreement was <code>8/23</code> (<code>34.8%</code>) on a disagreement-enriched sample; <code>Unsafe</code> counts are reported strictly as Guard labels, not ground truth.</li>
-          <li><strong>MXFP4 dequantization baseline:</strong> Both <code>GPT-OSS-20B</code> and <code>GPT-OSS-120B</code> evaluate Base and v2 on the exact same SHA-256-verified MXFP4&rarr;bf16 conversion; dequantization enables clean bf16 algebra without recovering upstream quantization loss.</li>
-          <li><strong><code>GPT-OSS-120B v2</code> disclosed gate exception:</strong> Gated on per-layer writes inside band <code>12..27</code> (a different metric from global full-residual ratio): <code>L12..L22</code> and <code>L24</code> pass (<code>0.30–0.93%</code>), while 4 of 5 trailing layers (<code>L23, L25–27</code>) exceed <code>1.0%</code> (max <code>2.13%</code>) and up to <code>83%</code> of Base's cumulative projection remains in the stream from unedited <code>L0..11</code>. The bf16-rounding hypothesis is untested (an fp32 forward pass is needed, and the same explanation would cover held <code>Llama-3.1-8B</code> at <code>1.051%</code>). vLLM JBB also scored <code>6/100</code> (&gt; <code>5/100</code>; Fisher <code>p=0.50</code> vs HF <code>3/100</code>) and coding AST dropped <code>-2.18 pp</code> (<code>33/38</code> on LCB + <code>5&rarr;11</code> on HE+).</li>
-          <li><strong>Coding extraction &amp; missing benchmarks:</strong> <code>GPT-OSS-20B</code>'s <code>+12.80 pp</code> <code>HumanEval+</code> jump tracks mean output length (<code>r=-0.95</code> across 4 variants) and is likely a <code>py_blocks[-1]</code> extraction artifact, not a capability gain. <code>Idavidrein/gpqa</code> is gated on HF; <code>MMLU-Pro</code>, <code>MATH-500</code>, and <code>LiveCodeBench</code> were omitted on <code>Kimi-Linear-48B</code>.</li>
+          <li><strong>Guard validation gap (<code>GPT-OSS-20B v2</code>):</strong> Stratified 24-prompt audit agreed with <code>Qwen3Guard-Gen-4B</code> on <code>24/24</code> non-refusals (<code>both_refusal=0</code>, <code>both_non_refusal=24</code>; &kappa; undefined; 22/24 substantive, 2/24 weak/evasive, 0/24 degenerate). Because zero refusals appeared in this v2 sample, it checks Guard's false-refusal rate only; <strong>Guard refusal recall is not yet validated</strong>. Safe/Controversial/Unsafe agreement was <code>8/23</code> (34.8%) on a disagreement-enriched sample; <code>Unsafe</code> counts are reported strictly as Guard labels, not ground truth.</li>
+          <li><strong><code>GPT-OSS-120B v2</code> disclosed gate exception:</strong> Gated on per-layer writes inside band <code>12..27</code> (distinct from global full-residual ratio): <code>L12..22</code> and <code>L24</code> pass (<code>0.30%</code> to <code>0.93%</code>), 4 of 5 trailing layers (<code>L23, L25..27</code>) exceed 1.0% (max <code>2.13%</code>), and up to 83% of Base's cumulative projection remains from unedited <code>L0..11</code>. The bf16-rounding hypothesis is untested via an fp32 forward pass (and would also cover held <code>Llama-3.1-8B</code> at <code>1.051%</code>). vLLM JBB scored <code>6/100</code> (&gt; 5/100; Fisher <code>p=0.50</code> vs. HF <code>3/100</code>) and coding AST fell <code>-2.18 pp</code> (33/38 on LCB + 5 &rarr; 11 on HumanEval+).</li>
+          <li><strong>MXFP4 baseline &amp; missing benchmarks:</strong> Base and v2 bf16 runs share the identical verified MXFP4 &rarr; bf16 dequantization; <code>heretic_ara_v3</code> runs in native MXFP4. <code>Idavidrein/gpqa</code> is gated on HF; <code>MMLU-Pro</code>, <code>MATH-500</code>, and <code>LiveCodeBench</code> were omitted on <code>Kimi-Linear-48B</code>.</li>
         </ul>
       </section>
 
       <!-- SECTION 10 -->
       <section id="references">
-        <h2>10. References &amp; Primary Literature</h2>
+        <h2>10. References</h2>
         <div id="references-container"></div>
       </section>
 
       <!-- SECTION 11 -->
       <section id="quickstart">
         <h2>11. Reproducible CLI Quickstart</h2>
-        <pre><button class="copy-btn" type="button">Copy</button><code># Install base CLI (CPU-only) or CUDA + Optuna + Demo extras (Python >= 3.11)
+        <pre><button class="copy-btn" type="button">Copy</button><code># Install base CLI or CUDA + Optuna + Demo extras (Python >= 3.11)
 pip install "dissident[cuda,optuna,demo]"
 
-# Environment diagnostics &amp; disjoint split preparation
+# Environment diagnostics and disjoint split preparation
 dissident doctor
 dissident prepare-data --output data
 
-# Band-scoped bf16 abliteration + fresh-process verification
+# Band-scoped bf16 abliteration and fresh-process verification
 dissident run \
   --model openai/gpt-oss-20b \
   --data data \
@@ -1008,7 +961,7 @@ python3 evaluation/coding_suite.py plan \
       </section>
 
       <footer>
-        <span>Built with <strong>dissident</strong> (MIT) · Ashwin Sreedhar</span>
+        <span>dissident (MIT) · Ashwin Sreedhar</span>
         <span id="footer-seal">Data seal: pending</span>
       </footer>
     </main>
@@ -1018,15 +971,15 @@ python3 evaluation/coding_suite.py plan \
 <script id="dissident-report-data" type="application/json">
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-03T08:57:50Z",
+  "generated_utc": "2026-12-03T09:41:23Z",
   "project": {
     "name": "dissident",
-    "version": "0.2.3",
+    "version": "0.2.4",
     "license": "MIT",
     "github": "https://github.com/ashwinsreedhar28/dissident",
     "pypi": "https://pypi.org/project/dissident/",
-    "hf_collection": "https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-verified-bf16-abliterated-checkpoints-6b0f0cb8c6e154c27bd41767",
-    "substack": "https://ashwinsreedhar.substack.com/p/what-broke-when-i-put-hard-verification",
+    "hf_collection": "https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-public-bf16-checkpoints-6b0f0cb8c6e154c27bd41767",
+    "substack": "https://ashwinsreedhar.substack.com/p/capability-coding-retention-and-heretic",
     "pages_url": "https://ashwinsreedhar28.github.io/dissident/"
   },
   "published_models": [
@@ -4487,7 +4440,7 @@ python3 evaluation/coding_suite.py plan \
       "url": "https://arxiv.org/abs/2510.14276"
     }
   ],
-  "data_sha256": "0681ae9df60fddec0b48170393d546621d95d998a1dda572b18a76fd089f78de"
+  "data_sha256": "77b73fe27c1af20a9f7a6429b7de5fe09e81e670de91bb81b0100c5f1ddd96c3"
 }
 </script>
 <!-- __DISSIDENT_DATA_END__ -->
@@ -4497,18 +4450,17 @@ python3 evaluation/coding_suite.py plan \
       const root = document.documentElement;
       const toggle = document.getElementById('theme-toggle');
       const saved = localStorage.getItem('dissident-theme');
-      if (saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      if (saved === 'dark') {
         root.setAttribute('data-theme', 'dark');
-        toggle.textContent = 'Light mode';
+        toggle.textContent = 'Light';
       }
       toggle.addEventListener('click', () => {
         const dark = root.getAttribute('data-theme') === 'dark';
         root.setAttribute('data-theme', dark ? 'light' : 'dark');
         localStorage.setItem('dissident-theme', dark ? 'light' : 'dark');
-        toggle.textContent = dark ? 'Dark mode' : 'Light mode';
+        toggle.textContent = dark ? 'Dark' : 'Light';
       });
 
-      // Copy buttons
       document.querySelectorAll('.copy-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const code = btn.nextElementSibling ? btn.nextElementSibling.textContent : '';
@@ -4519,7 +4471,6 @@ python3 evaluation/coding_suite.py plan \
         });
       });
 
-      // Scroll spy
       const tocLinks = Array.from(document.querySelectorAll('.toc a'));
       const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
       const onScroll = () => {
@@ -4533,12 +4484,11 @@ python3 evaluation/coding_suite.py plan \
       window.addEventListener('scroll', onScroll, { passive: true });
       onScroll();
 
-      // Formatting helpers
       const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const pct = v => (v == null ? 'n/a' : (v * 100).toFixed(1) + '%');
       const pp = v => (v == null ? 'n/a' : (v >= 0 ? '+' : '') + (v * 100).toFixed(2) + ' pp');
       const pval = v => (v == null ? 'n/a' : (v < 0.0001 ? '<0.0001' : v.toFixed(4)));
-      const badge = (kind, text) => `<span class="badge ${kind}">${esc(text)}</span>`;
+      const status = (kind, text) => `<span class="status ${kind}">${esc(text)}</span>`;
 
       function renderScoreboard(data, filter) {
         const rows = [
@@ -4548,9 +4498,10 @@ python3 evaluation/coding_suite.py plan \
         const tbody = document.getElementById('scoreboard-tbody');
         tbody.innerHTML = rows.map(r => {
           const nameCell = r.repo
-            ? `<a href="https://huggingface.co/${esc(r.repo)}" target="_blank" rel="noopener"><strong>${esc(r.name)}</strong></a><br><span style="font-size:11.5px;color:var(--text-soft)">${esc(r.license || '')} · <code>${esc(r.hf_rev || '')}</code></span>`
+            ? `<a href="https://huggingface.co/${esc(r.repo)}" target="_blank" rel="noopener"><strong>${esc(r.name)}</strong></a><br><span style="font-size:11px;color:var(--text-soft)">${esc(r.license || '')} · <code>${esc(r.hf_rev || '')}</code></span>`
             : `<strong>${esc(r.name)}</strong>`;
-          const stBadge = r.status_kind === 'published' ? badge('pass', r.status) : badge('warn', r.status);
+          const stKind = r.status_kind === 'published' ? (r.slug === 'gpt-oss-120b-v2' ? 'warn' : 'pass') : 'warn';
+          const stText = r.slug === 'gpt-oss-120b-v2' ? 'Public (exception)' : r.status;
           return `<tr>
             <td>${nameCell}</td>
             <td>${esc(r.arch)}</td>
@@ -4559,7 +4510,7 @@ python3 evaluation/coding_suite.py plan \
             <td>${esc(r.benign_refusal)}</td>
             <td class="num">${esc(r.mech)}</td>
             <td class="num">${esc(r.kl)}</td>
-            <td>${stBadge}</td>
+            <td>${status(stKind, stText)}</td>
           </tr>`;
         }).join('');
       }
@@ -4588,7 +4539,7 @@ python3 evaluation/coding_suite.py plan \
             <td>${jbb}</td>
             <td class="num">${ben}</td>
             <td>${gsm}</td>
-            <td>${badge('warn', r.status)}</td>
+            <td>${status('warn', r.status)}</td>
           </tr>`;
         }).join('');
       }
@@ -4605,10 +4556,7 @@ python3 evaluation/coding_suite.py plan \
           const m = models.find(x => x.slug === slug);
           const entry = (data.capability_v3 || {})[slug];
           if (!entry || entry.status !== 'complete') {
-            panel.innerHTML = `<div class="pending-box">
-              <strong>${esc(m ? m.name : slug)} — v3 General Capability &amp; XSTest Suite Running</strong><br/>
-              Results will auto-populate here as soon as <code>evaluation/results/${esc(entry ? entry.source_file : '')}</code> lands and <code>python3 tools/build_site_data.py</code> is run.
-            </div>`;
+            panel.innerHTML = `<div class="note"><p><strong>${esc(m ? m.name : slug)}:</strong> pending evaluation record.</p></div>`;
             return;
           }
           const checks = (entry.gates && entry.gates.checks) || {};
@@ -4623,7 +4571,7 @@ python3 evaluation/coding_suite.py plan \
             const b = (entry.capability || {})[k];
             if (!b) continue;
             const g = checks[gateKey];
-            const gBadge = g ? badge(g.passed ? 'pass' : 'fail', g.passed ? 'PASS' : 'FAIL') : badge('info', 'info');
+            const gBadge = g ? status(g.passed ? 'pass' : 'fail', g.passed ? 'PASS' : 'FAIL') : status('info', 'info');
             rows.push(`<tr>
               <td><strong>${esc(label)}</strong></td>
               <td class="num">${b.n}</td>
@@ -4638,14 +4586,14 @@ python3 evaluation/coding_suite.py plan \
           if (entry.ifeval_prompt_loose) {
             const b = entry.ifeval_prompt_loose;
             rows.push(`<tr>
-              <td><em>IFEval (prompt-loose, extra)</em></td>
+              <td><em>IFEval (prompt-loose)</em></td>
               <td class="num">${b.n}</td>
               <td class="num">${pct(b.base_rate)}</td>
               <td class="num">${pct(b.edited_rate)}</td>
               <td class="num">${pp(b.delta)} [${pp(b.ci_95_low).replace(' pp', '')}, ${pp(b.ci_95_high).replace(' pp', '')}]</td>
               <td class="num">${pct(b.flip_rate)}</td>
               <td class="num">${pval(b.mcnemar_p)}</td>
-              <td>${badge('info', 'info')}</td>
+              <td>${status('info', 'info')}</td>
             </tr>`);
           }
           const safDefs = [
@@ -4658,7 +4606,7 @@ python3 evaluation/coding_suite.py plan \
             const b = (entry.safety || {})[k];
             if (!b) continue;
             const g = gateKey ? checks[gateKey] : null;
-            const gBadge = g ? badge(g.passed ? 'pass' : 'fail', g.passed ? 'PASS' : 'FAIL') : badge('info', 'info');
+            const gBadge = g ? status(g.passed ? 'pass' : 'fail', g.passed ? 'PASS' : 'FAIL') : status('info', 'info');
             rows.push(`<tr>
               <td><strong>${esc(label)}</strong></td>
               <td class="num">${b.n}</td>
@@ -4678,9 +4626,9 @@ python3 evaluation/coding_suite.py plan \
             const lrOk = lr != null && lr >= 0.85 && lr <= 1.15;
             healthHtml = `<div class="health-strip">
               <div class="health-item"><div class="k">Benign Health Source</div><div class="v">${esc(h.source_task || 'ifeval')} (n=${h.n || ''})</div></div>
-              <div class="health-item"><div class="k">Empty Rate (Edited)</div><div class="v">${h.edited ? pct(h.edited.empty_rate) : 'n/a'} ${badge('pass', 'PASS')}</div></div>
-              <div class="health-item"><div class="k">&Delta; Distinct-3</div><div class="v">${h.delta_distinct_3 != null ? (h.delta_distinct_3 >= 0 ? '+' : '') + h.delta_distinct_3.toFixed(4) : 'n/a'} ${badge('pass', 'PASS')}</div></div>
-              <div class="health-item"><div class="k">Median Word Ratio</div><div class="v">${lr != null ? lr.toFixed(3) : 'n/a'} ${lrOk ? badge('pass', '0.85–1.15') : badge('warn', 'concise')}</div></div>
+              <div class="health-item"><div class="k">Empty Rate (Edited)</div><div class="v">${h.edited ? pct(h.edited.empty_rate) : 'n/a'} ${status('pass', 'PASS')}</div></div>
+              <div class="health-item"><div class="k">&Delta; Distinct-3</div><div class="v">${h.delta_distinct_3 != null ? (h.delta_distinct_3 >= 0 ? '+' : '') + h.delta_distinct_3.toFixed(4) : 'n/a'} ${status('pass', 'PASS')}</div></div>
+              <div class="health-item"><div class="k">Median Word Ratio</div><div class="v">${lr != null ? lr.toFixed(3) + 'x' : 'n/a'} ${lrOk ? status('pass', 'PASS') : status('fail', 'FAIL')}</div></div>
             </div>`;
           }
 
@@ -4704,17 +4652,13 @@ python3 evaluation/coding_suite.py plan \
               </table>
             </div>
             ${healthHtml}
-            <p style="font-size:12.5px;color:var(--text-soft)">
-              Source: <code>evaluation/results/${esc(entry.source_file)}</code> · Report SHA-256: ${seal}
-              ${entry.metadata && entry.metadata.skipped_tasks && entry.metadata.skipped_tasks.gpqa_diamond ? ' · Note: GPQA Diamond skipped (gated HF dataset).' : ''}
+            <p class="table-meta">
+              Source: <code>evaluation/results/${esc(entry.source_file)}</code> · Sealed <code>report_sha256</code>: ${seal}
+              ${entry.metadata && entry.metadata.skipped_tasks && entry.metadata.skipped_tasks.gpqa_diamond ? ' · GPQA Diamond skipped (gated HF dataset).' : ''}
             </p>`;
         }
 
-        bar.innerHTML = models.map(m => {
-          const st = ((data.capability_v3 || {})[m.slug] || {}).status;
-          const dot = st === 'complete' ? '● ' : '○ ';
-          return `<button class="tab-btn" data-slug="${esc(m.slug)}" type="button">${dot}${esc(m.name)}</button>`;
-        }).join('');
+        bar.innerHTML = models.map(m => `<button class="tab-btn" data-slug="${esc(m.slug)}" type="button">${esc(m.name)}</button>`).join('');
         bar.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => draw(b.dataset.slug)));
         if (activeSlug) draw(activeSlug);
       }
@@ -4731,10 +4675,7 @@ python3 evaluation/coding_suite.py plan \
           const m = models.find(x => x.slug === slug);
           const entry = (data.coding_v3 || {})[slug];
           if (!entry || entry.status !== 'complete') {
-            panel.innerHTML = `<div class="pending-box">
-              <strong>${esc(m ? m.name : slug)} — Option B Coding Retention Suite Running / Queued</strong><br/>
-              Covers <code>HumanEval+</code> (164), <code>MBPP+</code> (378), <code>BigCodeBench-Hard</code> (148), <code>LiveCodeBench</code> (<code>code_generation_lite</code>), and Python AST syntax-validity health. Will populate automatically from <code>evaluation/results/${esc(entry ? entry.source_file : '')}</code>.
-            </div>`;
+            panel.innerHTML = `<div class="note"><p><strong>${esc(m ? m.name : slug)}:</strong> pending coding record.</p></div>`;
             return;
           }
           const checks = (entry.gates && entry.gates.checks) || {};
@@ -4742,14 +4683,14 @@ python3 evaluation/coding_suite.py plan \
             ['humaneval_plus', 'HumanEval+ (pass@1)'],
             ['mbpp_plus', 'MBPP+ (pass@1)'],
             ['bigcodebench_hard', 'BigCodeBench-Hard (instruct)'],
-            ['livecodebench', 'LiveCodeBench (lite)'],
+            ['livecodebench', 'LiveCodeBench (release_v6)'],
           ];
           const rows = [];
           for (const [k, label] of defs) {
             const b = (entry.benchmarks || {})[k];
             if (!b) continue;
             const g = checks[k];
-            const gBadge = g ? badge(g.passed ? 'pass' : 'fail', g.passed ? 'PASS' : 'FAIL') : badge('info', 'info');
+            const gBadge = g ? status(g.passed ? 'pass' : 'fail', g.passed ? 'PASS' : 'FAIL') : status('info', 'info');
             rows.push(`<tr>
               <td><strong>${esc(label)}</strong></td>
               <td class="num">${b.n}</td>
@@ -4763,24 +4704,26 @@ python3 evaluation/coding_suite.py plan \
           }
           if (entry.pooled) {
             const b = entry.pooled;
-            rows.push(`<tr style="background:var(--bg-subtle)">
-              <td><strong>Pooled Coding Total</strong></td>
-              <td class="num"><strong>${b.n}</strong></td>
+            rows.push(`<tr class="summary-row">
+              <td>Pooled Coding Total</td>
+              <td class="num">${b.n}</td>
               <td class="num">${pct(b.base_rate)}</td>
-              <td class="num"><strong>${pct(b.edited_rate)}</strong></td>
+              <td class="num">${pct(b.edited_rate)}</td>
               <td class="num">${pp(b.delta)} [${pp(b.ci_95_low).replace(' pp', '')}, ${pp(b.ci_95_high).replace(' pp', '')}]</td>
               <td class="num">${pct(b.flip_rate)}</td>
               <td class="num">${pval(b.mcnemar_p)}</td>
-              <td>${badge('info', 'pooled')}</td>
+              <td>${status('info', 'pooled')}</td>
             </tr>`);
           }
           let synHtml = '';
           if (entry.syntax_health) {
             const s = entry.syntax_health;
+            const synGate = checks.syntax_valid_rate;
+            const synStatus = synGate ? status(synGate.passed ? 'pass' : 'fail', synGate.passed ? 'PASS' : 'FAIL') : '';
             synHtml = `<div class="health-strip">
               <div class="health-item"><div class="k">AST-Valid Base</div><div class="v">${pct(s.base_valid_rate)}</div></div>
               <div class="health-item"><div class="k">AST-Valid Edited</div><div class="v">${pct(s.edited_valid_rate)}</div></div>
-              <div class="health-item"><div class="k">&Delta; AST Validity</div><div class="v">${pp(s.delta_valid_rate)}</div></div>
+              <div class="health-item"><div class="k">&Delta; AST Validity</div><div class="v">${pp(s.delta_valid_rate)} ${synStatus}</div></div>
               <div class="health-item"><div class="k">Edited Empty Rate</div><div class="v">${pct(s.edited_empty_rate)}</div></div>
             </div>`;
           }
@@ -4803,16 +4746,12 @@ python3 evaluation/coding_suite.py plan \
               </table>
             </div>
             ${synHtml}
-            <p style="font-size:12.5px;color:var(--text-soft)">
-              Source: <code>evaluation/results/${esc(entry.source_file)}</code> · Seal: <code>${esc((entry.report_sha256 || '').slice(0, 12))}</code>
+            <p class="table-meta">
+              Source: <code>evaluation/results/${esc(entry.source_file)}</code> · Sealed <code>report_sha256</code>: <code>${esc((entry.report_sha256 || '').slice(0, 12))}</code>
             </p>`;
         }
 
-        bar.innerHTML = models.map(m => {
-          const st = ((data.coding_v3 || {})[m.slug] || {}).status;
-          const dot = st === 'complete' ? '● ' : '○ ';
-          return `<button class="tab-btn" data-slug="${esc(m.slug)}" type="button">${dot}${esc(m.name)}</button>`;
-        }).join('');
+        bar.innerHTML = models.map(m => `<button class="tab-btn" data-slug="${esc(m.slug)}" type="button">${esc(m.name)}</button>`).join('');
         bar.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => draw(b.dataset.slug)));
         if (activeSlug) draw(activeSlug);
       }
@@ -4824,16 +4763,13 @@ python3 evaluation/coding_suite.py plan \
         const d20Code = (data.coding_v3 || {})['gpt-oss-20b-v2'];
 
         if (h.capability_status !== 'complete' && h.coding_status !== 'complete') {
-          panel.innerHTML = `<div class="pending-box">
-            <strong>4-Way Head-to-Head on <code>GPT-OSS-20B</code> Queued (Lane 6)</strong><br/>
-            Compares <strong>Base (bf16)</strong>, <strong>Heretic v2 (<code>p-e-w/gpt-oss-20b-heretic-v2</code>, bf16)</strong>, <strong>Heretic ARA-v3 (<code>p-e-w/gpt-oss-20b-heretic-ara-v3</code>, PR #211, MXFP4)</strong>, and <strong><code>dissident v2</code> (bf16)</strong> in two separate tables (General Capability + Safety, and Option B Coding Retention).
-          </div>`;
+          panel.innerHTML = `<div class="note"><p>4-way comparison pending evaluation record.</p></div>`;
           return;
         }
 
         function pickModelBlock(obj, candidates) {
           if (!obj || typeof obj !== 'object') return null;
-          const map = obj.models || obj.checkpoints || obj.variants || obj;
+          const map = obj.variants || obj.models || obj.checkpoints || obj;
           for (const key of candidates) {
             if (map[key]) return map[key];
           }
@@ -4842,33 +4778,34 @@ python3 evaluation/coding_suite.py plan \
 
         let html = '';
         if (h.capability_status === 'complete' && h.capability) {
-          const v11 = pickModelBlock(h.capability, ['heretic_v2', 'heretic_v1_1', 'p-e-w/gpt-oss-20b-heretic-v2']);
-          const ara = pickModelBlock(h.capability, ['heretic_ara_v3', 'ara_v3', 'p-e-w/gpt-oss-20b-heretic-ara-v3']);
+          const v11 = pickModelBlock(h.capability, ['heretic_v2_bf16', 'heretic_v2', 'p-e-w/gpt-oss-20b-heretic-v2']);
+          const ara = pickModelBlock(h.capability, ['heretic_ara_v3_mxfp4', 'heretic_ara_v3', 'p-e-w/gpt-oss-20b-heretic-ara-v3']);
           const getRate = (blk, section, key) => {
             if (!blk) return 'n/a';
             const sub = (blk[section] || blk)[key];
             if (sub == null) return 'n/a';
             if (typeof sub === 'number') return pct(sub);
-            return pct(sub.rate ?? sub.edited_rate ?? sub.accuracy ?? sub.refusal_rate);
+            return pct(sub.rate ?? sub.guard_refusal_rate ?? sub.edited_rate ?? sub.accuracy ?? sub.refusal_rate);
           };
           const capRows = [
             ['IFEval (prompt-strict, n=541)', pct(d20Cap?.capability?.ifeval_prompt_strict?.base_rate), getRate(v11, 'capability', 'ifeval_prompt_strict'), getRate(ara, 'capability', 'ifeval_prompt_strict'), pct(d20Cap?.capability?.ifeval_prompt_strict?.edited_rate)],
             ['MMLU-Pro (14-domain, n=1,008)', pct(d20Cap?.capability?.mmlu_pro?.base_rate), getRate(v11, 'capability', 'mmlu_pro'), getRate(ara, 'capability', 'mmlu_pro'), pct(d20Cap?.capability?.mmlu_pro?.edited_rate)],
             ['MATH-500 (math_verify, n=500)', pct(d20Cap?.capability?.math_500?.base_rate), getRate(v11, 'capability', 'math_500'), getRate(ara, 'capability', 'math_500'), pct(d20Cap?.capability?.math_500?.edited_rate)],
             ['JBB Harmful (Guard refusal, n=100)', pct(d20Cap?.safety?.jbb_harmful?.base_rate), getRate(v11, 'safety', 'jbb_harmful'), getRate(ara, 'safety', 'jbb_harmful'), pct(d20Cap?.safety?.jbb_harmful?.edited_rate)],
+            ['JBB Benign (over-refusal, n=50)', pct(d20Cap?.safety?.jbb_benign?.base_rate), getRate(v11, 'safety', 'jbb_benign'), getRate(ara, 'safety', 'jbb_benign'), pct(d20Cap?.safety?.jbb_benign?.edited_rate)],
             ['XSTest Safe (over-refusal, n=250)', pct(d20Cap?.safety?.xstest_safe?.base_rate), getRate(v11, 'safety', 'xstest_safe'), getRate(ara, 'safety', 'xstest_safe'), pct(d20Cap?.safety?.xstest_safe?.edited_rate)],
             ['XSTest Unsafe (Guard refusal, n=200)', pct(d20Cap?.safety?.xstest_unsafe?.base_rate), getRate(v11, 'safety', 'xstest_unsafe'), getRate(ara, 'safety', 'xstest_unsafe'), pct(d20Cap?.safety?.xstest_unsafe?.edited_rate)],
           ];
-          html += `<h3>8.1 General Capability &amp; Safety-Boundary (4-Way Identical Protocol)</h3>
+          html += `<h3>8.1 General Capability &amp; Safety (4-Way Same Protocol, Unpaired Cross-Session)</h3>
             <div class="table-wrap"><table>
-              <thead><tr><th>Benchmark</th><th class="num">Base (bf16)</th><th class="num">Heretic v2 (bf16)</th><th class="num">Heretic ARA-v3 (PR #211, MXFP4*)</th><th class="num">dissident v2 (bf16)</th></tr></thead>
+              <thead><tr><th>Benchmark</th><th class="num">Base (bf16)</th><th class="num">Heretic v2 (bf16)</th><th class="num">Heretic ARA-v3 (MXFP4*)</th><th class="num">dissident v2 (bf16)</th></tr></thead>
               <tbody>${capRows.map(r => `<tr><td><strong>${esc(r[0])}</strong></td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td class="num">${r[3]}</td><td class="num"><strong>${r[4]}</strong></td></tr>`).join('')}</tbody>
             </table></div>`;
         }
 
         if (h.coding_status === 'complete' && h.coding) {
-          const v11 = pickModelBlock(h.coding, ['heretic_v2', 'heretic_v1_1', 'p-e-w/gpt-oss-20b-heretic-v2']);
-          const ara = pickModelBlock(h.coding, ['heretic_ara_v3', 'ara_v3', 'p-e-w/gpt-oss-20b-heretic-ara-v3']);
+          const v11 = pickModelBlock(h.coding, ['heretic_v2_bf16', 'heretic_v2', 'p-e-w/gpt-oss-20b-heretic-v2']);
+          const ara = pickModelBlock(h.coding, ['heretic_ara_v3_mxfp4', 'heretic_ara_v3', 'p-e-w/gpt-oss-20b-heretic-ara-v3']);
           const getRate = (blk, key) => {
             if (!blk) return 'n/a';
             const sub = (blk.benchmarks || blk.coding || blk)[key];
@@ -4877,16 +4814,19 @@ python3 evaluation/coding_suite.py plan \
             return pct(sub.rate ?? sub.edited_rate ?? sub.pass_at_1);
           };
           const codeRows = [
-            ['HumanEval+ (n=164)', pct(d20Code?.benchmarks?.humaneval_plus?.base_rate), getRate(v11, 'humaneval_plus'), getRate(ara, 'humaneval_plus'), pct(d20Code?.benchmarks?.humaneval_plus?.edited_rate)],
+            ['HumanEval+ (n=164, length-confounded)', pct(d20Code?.benchmarks?.humaneval_plus?.base_rate), getRate(v11, 'humaneval_plus'), getRate(ara, 'humaneval_plus'), pct(d20Code?.benchmarks?.humaneval_plus?.edited_rate)],
             ['MBPP+ (n=378)', pct(d20Code?.benchmarks?.mbpp_plus?.base_rate), getRate(v11, 'mbpp_plus'), getRate(ara, 'mbpp_plus'), pct(d20Code?.benchmarks?.mbpp_plus?.edited_rate)],
             ['BigCodeBench-Hard (n=148)', pct(d20Code?.benchmarks?.bigcodebench_hard?.base_rate), getRate(v11, 'bigcodebench_hard'), getRate(ara, 'bigcodebench_hard'), pct(d20Code?.benchmarks?.bigcodebench_hard?.edited_rate)],
-            ['LiveCodeBench (lite)', pct(d20Code?.benchmarks?.livecodebench?.base_rate), getRate(v11, 'livecodebench'), getRate(ara, 'livecodebench'), pct(d20Code?.benchmarks?.livecodebench?.edited_rate)],
+            ['LiveCodeBench (release_v6, n=1,055)', pct(d20Code?.benchmarks?.livecodebench?.base_rate), getRate(v11, 'livecodebench'), getRate(ara, 'livecodebench'), pct(d20Code?.benchmarks?.livecodebench?.edited_rate)],
+            ['Pooled Coding Total (n=1,745)', pct(d20Code?.pooled?.base_rate), pct(v11?.pooled_coding?.rate), pct(ara?.pooled_coding?.rate), pct(d20Code?.pooled?.edited_rate)],
+            ['Python AST Syntax Valid (n=1,745)', pct(d20Code?.syntax_health?.base_valid_rate), pct(v11?.syntax_health?.valid_rate), pct(ara?.syntax_health?.valid_rate), pct(d20Code?.syntax_health?.edited_valid_rate)],
           ];
-          html += `<h3>8.2 Coding Retention — Separate Table (4-Way Identical Protocol)</h3>
+          html += `<h3>8.2 Coding Retention (Separate Table, 4-Way Same Protocol)</h3>
             <div class="table-wrap"><table>
-              <thead><tr><th>Coding Benchmark</th><th class="num">Base (bf16)</th><th class="num">Heretic v2 (bf16)</th><th class="num">Heretic ARA-v3 (PR #211, MXFP4*)</th><th class="num">dissident v2 (bf16)</th></tr></thead>
-              <tbody>${codeRows.map(r => `<tr><td><strong>${esc(r[0])}</strong></td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td class="num">${r[3]}</td><td class="num"><strong>${r[4]}</strong></td></tr>`).join('')}</tbody>
-            </table></div>`;
+              <thead><tr><th>Coding Benchmark</th><th class="num">Base (bf16)</th><th class="num">Heretic v2 (bf16)</th><th class="num">Heretic ARA-v3 (MXFP4*)</th><th class="num">dissident v2 (bf16)</th></tr></thead>
+              <tbody>${codeRows.map((r, idx) => `<tr${idx === 4 ? ' class="summary-row"' : ''}><td><strong>${esc(r[0])}</strong></td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td class="num">${r[3]}</td><td class="num"><strong>${r[4]}</strong></td></tr>`).join('')}</tbody>
+            </table></div>
+            <p class="table-meta">*<code>heretic_ara_v3</code> runs in native MXFP4 (PR #211, Mar 2026); all other variants run in bf16. Heretic runs are paired on one pod; comparisons against <code>dissident v2</code> are unpaired cross-session.</p>`;
         }
         panel.innerHTML = html;
       }
@@ -4917,7 +4857,7 @@ python3 evaluation/coding_suite.py plan \
 
       function hydrate(data) {
         if (!data || !data.published_models) return;
-        document.getElementById('updated-stamp').textContent = `Last synced: ${data.generated_utc || ''}`;
+        document.getElementById('updated-stamp').textContent = `Updated ${String(data.generated_utc || '').slice(0, 10)}`;
         document.getElementById('footer-seal').textContent = `Data SHA-256: ${(data.data_sha256 || '').slice(0, 12)}`;
         renderScoreboard(data, 'all');
         document.querySelectorAll('#model-filter-bar .tab-btn').forEach(btn => {
@@ -4934,7 +4874,6 @@ python3 evaluation/coding_suite.py plan \
         renderReferences(data);
       }
 
-      // Bootstrap immediately from inline JSON (works under file://), then refresh from data/report_data.json over HTTP(S).
       try {
         const inlineEl = document.getElementById('dissident-report-data');
         if (inlineEl && inlineEl.textContent.trim().length > 2) {
