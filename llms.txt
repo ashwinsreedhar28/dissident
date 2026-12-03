@@ -1,4 +1,4 @@
-# dissident (v0.2.3)
+# dissident (v0.2.5)
 
 > Reproducible bf16 refusal-direction abliteration, mechanistic verification, and local Qwen3Guard-Gen-4B safety evaluation across dense, MoE, post-RMSNorm, and hybrid-attention LLMs (MIT license; Python >= 3.11; formerly `persona-lab`).
 
@@ -27,7 +27,7 @@ dissident skill                                         # print portable coding-
 - [Export & CLI Guide](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/docs/ABLITERATION.md): Step-by-step bf16 extraction, export flags (`--layer-band`, `--search optuna`, `--embed-policy`, `--reasoning-mode`, `--biproject-mode`, `--rank`), verification, and CUDA/MLX chat, Web UI, and TUI usage.
 - [Model Status](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/docs/MODEL_STATUS.md): Per-model verification metrics, held diagnostic checkpoints, and superseded v1 provenance.
 - [Model Storage & Pins](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/docs/MODEL_STORAGE.md): Immutable upstream source commit SHAs, release manifest hashes, and Hugging Face links.
-- [Roadmap](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/docs/ROADMAP.md): Shipped `--layer-band` exports, implemented and CPU-tested `--search optuna` Pareto layer scaling (GPU sweeps next), deferred architectures (`Inkling-2-Mini`, `flint`), and planned frontier MoE targets (`Ergo-bf16`, Kimi K3, GLM-5.3/5.4).
+- [Roadmap](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/docs/ROADMAP.md): Shipped `--layer-band` exports, `--search optuna` Pareto layer scaling (live GPU sweeps recorded in `evaluation/results/optuna-gpu-study-20261202.json`; semantic Guard-in-the-loop Optuna planned for `v0.3`), deferred architectures (`Inkling-2-Mini`, `flint`), and planned frontier MoE targets (`Ergo-bf16`, Kimi K3, GLM-5.3/5.4).
 - [Agent Skill](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/skills/dissident/SKILL.md): Concise operational instructions for coding agents running `dissident`.
 
 ## Package & Releases

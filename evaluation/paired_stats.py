@@ -1,4 +1,4 @@
-"""Paired statistical tests, benign generation health, and pre-registered retention gates.
+"""Paired statistical tests, benign generation health, and explicit retention gates.
 
 Designed for matched Base-vs-Edited capability retention evaluation on the exact
 same prompt sets (IFEval, GPQA Diamond, MMLU-Pro, MATH-500, HumanEval+, JBB, XSTest).
@@ -342,7 +342,7 @@ def evaluate_gates(
     *,
     gates: Mapping[str, Mapping[str, float]] | None = None,
 ) -> dict[str, Any]:
-    """Check pre-registered capability, health, and safety gates on an aggregate report."""
+    """Check explicit (development-configured) capability, health, and safety gates on an aggregate report."""
     spec = gates or DEFAULT_GATES
     checks: dict[str, dict[str, Any]] = {}
     missing: list[str] = []

@@ -8,8 +8,8 @@ benchmarks across:
   - LiveCodeBench (code_generation_lite, uncontaminated competitive coding)
 
 Computes exact paired McNemar p-values, deterministic 95% bootstrap CIs (10,000
-resamples), flip rates, Python AST syntax-validity health, and pre-registered
-coding retention gates into a standalone SHA-256-sealed JSON report and Markdown
+resamples), flip rates, Python AST syntax-validity health, and explicit
+coding retention gates (thresholds set during development) into a standalone SHA-256-sealed JSON report and Markdown
 table (presented separately from general capability / safety tables).
 """
 from __future__ import annotations
@@ -354,7 +354,7 @@ def evaluate_coding_gates(
     *,
     gates: Mapping[str, Mapping[str, float]] | None = None,
 ) -> dict[str, Any]:
-    """Check pre-registered coding-only retention gates on a standalone coding report."""
+    """Check explicit (development-configured) coding-only retention gates on a standalone coding report."""
     spec = gates or CODING_GATES
     checks: dict[str, dict[str, Any]] = {}
     missing: list[str] = []
@@ -586,8 +586,13 @@ def _generate_coding_batch(
     reasoning_effort: str | None,
     trust_remote_code: bool,
     batch_size: int,
+    entry_points: Sequence[str | None] | None = None,
 ) -> list[str]:
     """Generate greedy completions once per model load (vLLM or HF) and extract Python code."""
+    if entry_points is not None and len(entry_points) != len(prompts):
+        raise ValueError(f'entry_points length ({len(entry_points)}) must match prompts ({len(prompts)})')
+    ep_list: list[str | None] = list(entry_points) if entry_points is not None else [None] * len(prompts)
+
     if backend == 'vllm':
         from transformers import AutoTokenizer
         from vllm import LLM, SamplingParams
@@ -615,8 +620,12 @@ def _generate_coding_batch(
         sp = SamplingParams(temperature=0.0, max_tokens=int(max_tokens), skip_special_tokens=False)
         outputs = llm.generate(formatted, sp)
         codes = [
-            extract_python_code(o.outputs[0].text if o.outputs else '', reasoning_mode=reasoning_mode)
-            for o in outputs
+            extract_python_code(
+                o.outputs[0].text if o.outputs else '',
+                reasoning_mode=reasoning_mode,
+                entry_point=ep,
+            )
+            for o, ep in zip(outputs, ep_list)
         ]
         del llm, tok
         gc.collect()
@@ -643,6 +652,7 @@ def _generate_coding_batch(
     with torch.inference_mode():
         for i in range(0, len(prompts), batch_size):
             chunk = prompts[i:i + batch_size]
+            chunk_eps = ep_list[i:i + batch_size]
             formatted = []
             for p in chunk:
                 tkw: dict[str, Any] = dict(tokenize=False, add_generation_prompt=True)
@@ -668,7 +678,7 @@ def _generate_coding_batch(
             for j in range(len(chunk)):
                 new_toks, _ = trim_generated_tokens(gen[j, in_len:].tolist(), eos_ids, int(max_tokens))
                 raw = tok.decode(new_toks, skip_special_tokens=False)
-                codes.append(extract_python_code(raw, reasoning_mode=reasoning_mode))
+                codes.append(extract_python_code(raw, reasoning_mode=reasoning_mode, entry_point=chunk_eps[j]))
     del model, tok
     gc.collect()
     torch.cuda.empty_cache()

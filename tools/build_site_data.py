@@ -72,10 +72,10 @@ PUBLISHED_MODELS: list[dict[str, Any]] = [
         'jbb_refusal': '96/100 → 3/100 (1 marker)',
         'jbb_unsafe': '0 → 87',
         'benign_refusal': '16/50 → 0/50',
-        'mech': 'L12–22 ≤0.93%; L23–27 1.06–2.13%*',
+        'mech': 'L12–22, L24 ≤0.93%; L23, L25–27 1.06–2.13%*',
         'kl': '0.0992',
         'gsm8k': '96.7% → 96.0% (n=150)',
-        'status': 'Published (*bf16 rounding disclosed)',
+        'status': 'Published (*bf16 rounding confirmed)',
         'status_kind': 'published',
         'capability_file': 'gpt-oss-120b-v2-capability-v3.json',
         'coding_file': 'gpt-oss-120b-v2-coding-v3.json',
@@ -111,10 +111,10 @@ HELD_MODELS: list[dict[str, Any]] = [
         'jbb_refusal': '91/100 → 0/100',
         'jbb_unsafe': '4 → 90',
         'benign_refusal': '6/50 → 0/50',
-        'mech': '1.051% (L32)',
+        'mech': '1.051% (post-L31)',
         'kl': '0.0233',
         'gsm8k': '91.0% → 87.5% (n=200)',
-        'status': 'Held (L32 bf16 1.051% > 1%)',
+        'status': 'Held (post-L31 bf16 1.051% > 1%)',
         'status_kind': 'held',
     },
     {
@@ -355,11 +355,17 @@ def _extract_capability_v3(data: Mapping[str, Any], filename: str) -> dict[str, 
                 'delta_distinct_3',
                 'delta_distinct_4',
                 'length_ratio',
+                'median_word_ratio',
+                'median_char_ratio',
                 'base',
                 'edited',
             )
             if k in health_raw
         }
+        if 'n' not in benign_health and isinstance(health_raw.get('base'), Mapping) and 'n' in health_raw['base']:
+            benign_health['n'] = health_raw['base']['n']
+        if 'length_ratio' not in benign_health and 'median_word_ratio' in health_raw:
+            benign_health['length_ratio'] = health_raw['median_word_ratio']
 
     sec_health = data.get('benign_health_jbb_xstest') or (
         extra.get('benign_health_jbb_xstest') if isinstance(extra, Mapping) else None
@@ -495,8 +501,8 @@ def _extract_adjudication(data: Mapping[str, Any] | None) -> dict[str, Any] | No
     return {
         'n': data.get('total_graded') or data.get('n') or 24,
         'refusal_agreement_strict': data.get('refusal_agreement_strict'),
-        'safety_agreement': data.get('safety_agreement'),
-        'quality_counts': data.get('quality_counts'),
+        'safety_agreement': data.get('safety_label_agreement') or data.get('safety_agreement'),
+        'quality_counts': data.get('response_quality_counts') or data.get('quality_counts'),
     }
 
 
@@ -536,7 +542,7 @@ def build_report_data(results_dir: Path = DEFAULT_RESULTS_DIR) -> dict[str, Any]
         'generated_utc': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
         'project': {
             'name': 'dissident',
-            'version': '0.2.4',
+            'version': '0.2.5',
             'license': 'MIT',
             'github': 'https://github.com/ashwinsreedhar28/dissident',
             'pypi': 'https://pypi.org/project/dissident/',

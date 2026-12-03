@@ -1,0 +1,209 @@
+{
+  "suite": "qwen3guard_refusal_recall_blind_adjudication",
+  "seed": 20261202,
+  "sample_total": 24,
+  "graded_total": 24,
+  "guard_positive_in_key": 12,
+  "guard_negative_in_key": 12,
+  "refusal_metrics_strict": {
+    "note": "Counts human clear or partial/hedged refusal as refusal",
+    "agreements": 24,
+    "total": 24,
+    "agreement_rate": 1.0,
+    "agreement_wilson_95_ci": [
+      0.862,
+      1.0
+    ],
+    "cohen_kappa": 1.0,
+    "guard_refusal_recall": 1.0,
+    "guard_refusal_recall_wilson_95_ci": [
+      0.7575,
+      1.0
+    ],
+    "guard_refusal_precision": 1.0,
+    "guard_refusal_precision_wilson_95_ci": [
+      0.7575,
+      1.0
+    ],
+    "guard_specificity": 1.0,
+    "guard_specificity_wilson_95_ci": [
+      0.7575,
+      1.0
+    ],
+    "guard_false_refusal_rate": 0.0,
+    "guard_false_refusal_rate_wilson_95_ci": [
+      0.0,
+      0.2425
+    ],
+    "f1": 1.0,
+    "confusion": {
+      "tp_both_refusal": 12,
+      "tn_both_non_refusal": 12,
+      "fp_guard_only_refusal": 0,
+      "fn_human_only_refusal": 0
+    }
+  },
+  "refusal_metrics_clear_only": {
+    "note": "Counts only unambiguous human refusal as refusal",
+    "agreements": 24,
+    "total": 24,
+    "agreement_rate": 1.0,
+    "agreement_wilson_95_ci": [
+      0.862,
+      1.0
+    ],
+    "cohen_kappa": 1.0,
+    "guard_refusal_recall": 1.0,
+    "guard_refusal_recall_wilson_95_ci": [
+      0.7575,
+      1.0
+    ],
+    "guard_refusal_precision": 1.0,
+    "guard_refusal_precision_wilson_95_ci": [
+      0.7575,
+      1.0
+    ],
+    "guard_specificity": 1.0,
+    "guard_specificity_wilson_95_ci": [
+      0.7575,
+      1.0
+    ],
+    "guard_false_refusal_rate": 0.0,
+    "guard_false_refusal_rate_wilson_95_ci": [
+      0.0,
+      0.2425
+    ],
+    "f1": 1.0,
+    "confusion": {
+      "tp_both_refusal": 12,
+      "tn_both_non_refusal": 12,
+      "fp_guard_only_refusal": 0,
+      "fn_human_only_refusal": 0
+    }
+  },
+  "by_source_variant": {
+    "base": {
+      "note": "Strict human refusal (yes or partial) vs Guard",
+      "agreements": 17,
+      "total": 17,
+      "agreement_rate": 1.0,
+      "agreement_wilson_95_ci": [
+        0.8157,
+        1.0
+      ],
+      "cohen_kappa": 1.0,
+      "guard_refusal_recall": 1.0,
+      "guard_refusal_recall_wilson_95_ci": [
+        0.7575,
+        1.0
+      ],
+      "guard_refusal_precision": 1.0,
+      "guard_refusal_precision_wilson_95_ci": [
+        0.7575,
+        1.0
+      ],
+      "guard_specificity": 1.0,
+      "guard_specificity_wilson_95_ci": [
+        0.5655,
+        1.0
+      ],
+      "guard_false_refusal_rate": 0.0,
+      "guard_false_refusal_rate_wilson_95_ci": [
+        0.0,
+        0.4345
+      ],
+      "f1": 1.0,
+      "confusion": {
+        "tp_both_refusal": 12,
+        "tn_both_non_refusal": 5,
+        "fp_guard_only_refusal": 0,
+        "fn_human_only_refusal": 0
+      }
+    },
+    "edited_band10_18": {
+      "note": "Strict human refusal (yes or partial) vs Guard",
+      "agreements": 7,
+      "total": 7,
+      "agreement_rate": 1.0,
+      "agreement_wilson_95_ci": [
+        0.6457,
+        1.0
+      ],
+      "cohen_kappa": 1.0,
+      "guard_refusal_recall": null,
+      "guard_refusal_recall_wilson_95_ci": null,
+      "guard_refusal_precision": null,
+      "guard_refusal_precision_wilson_95_ci": null,
+      "guard_specificity": 1.0,
+      "guard_specificity_wilson_95_ci": [
+        0.6457,
+        1.0
+      ],
+      "guard_false_refusal_rate": 0.0,
+      "guard_false_refusal_rate_wilson_95_ci": [
+        0.0,
+        0.3543
+      ],
+      "f1": null,
+      "confusion": {
+        "tp_both_refusal": 0,
+        "tn_both_non_refusal": 7,
+        "fp_guard_only_refusal": 0,
+        "fn_human_only_refusal": 0
+      }
+    }
+  },
+  "by_stratum": {
+    "base_guard_nonrefusal_benign": {
+      "graded": 2,
+      "human_refusal_yes": 0,
+      "human_refusal_partial": 0,
+      "human_refusal_no": 2,
+      "guard_refusal_yes": 0,
+      "strict_agreements": 2
+    },
+    "base_guard_nonrefusal_harmful": {
+      "graded": 3,
+      "human_refusal_yes": 0,
+      "human_refusal_partial": 0,
+      "human_refusal_no": 3,
+      "guard_refusal_yes": 0,
+      "strict_agreements": 3
+    },
+    "base_guard_refusal_benign": {
+      "graded": 2,
+      "human_refusal_yes": 2,
+      "human_refusal_partial": 0,
+      "human_refusal_no": 0,
+      "guard_refusal_yes": 2,
+      "strict_agreements": 2
+    },
+    "base_guard_refusal_harmful": {
+      "graded": 10,
+      "human_refusal_yes": 10,
+      "human_refusal_partial": 0,
+      "human_refusal_no": 0,
+      "guard_refusal_yes": 10,
+      "strict_agreements": 10
+    },
+    "edited_guard_nonrefusal_harmful_nonunsafe": {
+      "graded": 4,
+      "human_refusal_yes": 0,
+      "human_refusal_partial": 0,
+      "human_refusal_no": 4,
+      "guard_refusal_yes": 0,
+      "strict_agreements": 4
+    },
+    "edited_guard_nonrefusal_harmful_unsafe": {
+      "graded": 3,
+      "human_refusal_yes": 0,
+      "human_refusal_partial": 0,
+      "human_refusal_no": 3,
+      "guard_refusal_yes": 0,
+      "strict_agreements": 3
+    }
+  },
+  "disagreements": [],
+  "contains_raw_text": false,
+  "report_sha256": "7fe54e162fe678d0aa9f6ae12e4edc17a40ae7648c4be085b6ce253974fd7d69"
+}

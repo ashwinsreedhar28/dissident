@@ -553,7 +553,7 @@
       <a class="brand" href="#overview" aria-label="dissident home">
         <img class="brand-logo brand-logo-light" src="assets/logo-lockup-light.png" alt="dissident" height="48" />
         <img class="brand-logo brand-logo-dark" src="assets/logo-lockup-dark.png" alt="dissident" height="48" />
-        <span class="brand-ver">v0.2.4 · MIT</span>
+        <span class="brand-ver">v0.2.5 · MIT</span>
       </a>
       <nav class="top-links">
         <details class="toc-menu" id="toc-menu">
@@ -676,14 +676,14 @@
 
         <h3>2.2 Dual-Channel Harmony Subspace &amp; Band-Scoped KL Gate</h3>
         <p>
-          Core orthogonal projection follows Arditi et al. [1] and harmless-mean projection follows grimjim [9]. The formulations below are the specific extensions implemented in <code>abliteration/</code> for reasoning-channel MoEs and verification gating. On OpenAI's Harmony format (<code>GPT-OSS-120B</code>), removing only the post-reasoning <code>final</code> direction left upstream safety reasoning in the <code>analysis</code> channel intact (<code>85/100</code> semantic Guard refusals). <code>dissident</code> therefore constructs a rank-2 row-orthonormal basis at layer $\ell$ by stacking the harmless-mean-projected <code>final</code> and <code>analysis</code> directions and orthonormalizing via <code>float64</code> SVD (<code>abliteration/math.py</code>):
+          Core orthogonal projection follows Arditi et al. [1] and harmless-mean projection follows grimjim [9]. The formulations below are the specific extensions used in <code>dissident</code> v2 for reasoning-channel MoEs and verification gating. On OpenAI's Harmony format (<code>GPT-OSS-120B</code>), removing only the post-reasoning <code>final</code> direction left upstream safety reasoning in the <code>analysis</code> channel intact (<code>85/100</code> semantic Guard refusals). In the <code>120B</code> Stage 1 Harmony ablation, we therefore composed <code>biproject_direction</code> and <code>orthonormal_basis</code> from <code>abliteration/math.py</code> to build a rank-2 row-orthonormal basis at layer $\ell$ by stacking the harmless-mean-projected <code>final</code> and <code>analysis</code> directions and orthonormalizing via <code>float64</code> SVD:
         </p>
         <div class="math-block">
           <div class="math-label">Equation 1: Joint Dual-Channel Harmony Subspace</div>
           $$Q_{\text{joint}}(\ell) = \operatorname{orth}\!\left(\begin{bmatrix} \hat{\mathbf{r}}_{\perp,\text{fin}}(\ell)^{\top} \\ \hat{\mathbf{r}}_{\perp,\text{an}}(\ell)^{\top} \end{bmatrix}\right) \in \mathbb{R}^{2 \times d}, \qquad Q_{\text{joint}} Q_{\text{joint}}^{\top} = I_2$$
         </div>
         <p>
-          Applying $Q_{\text{joint}}$ across all 36 layers of <code>GPT-OSS-120B</code> violates the harmless KL budget. Scoping the edit to an inclusive mid-network band $\mathcal{B} = \{a, a+1, \dots, b\} \subseteq \{0, \dots, L-1\}$ (<code>--layer-band a:b</code>, automatically leaving <code>embed_tokens</code> unedited) keeps first-token distribution shift below $0.10$ nats on both Harmony channels (<code>abliteration/worker.py</code>):
+          Applying $Q_{\text{joint}}$ across all 36 layers of <code>GPT-OSS-120B</code> violates the harmless KL budget. Scoping the edit to an inclusive mid-network band $\mathcal{B} = \{a, a+1, \dots, b\} \subseteq \{0, \dots, L-1\}$ (<code>--layer-band a:b</code> in <code>abliteration/worker.py</code>, automatically leaving <code>embed_tokens</code> unedited) keeps first-token forward KL below $0.10$ nats; <code>abliteration/worker.py</code> evaluates $\overline{\mathrm{KL}}_c$ on the configured <code>answer_ch</code>, while the <code>120B</code> Stage 1 Harmony ablation enforced the dual-channel gate across both <code>final</code> and <code>analysis</code> channels:
         </p>
         <div class="math-block">
           <div class="math-label">Equation 2: Band-Scoped Selective Projection &amp; Dual-Channel Forward KL Gate</div>
@@ -738,7 +738,7 @@
           <div class="def-item">
             <h4>Band Metric &amp; bf16 Rounding on 120B MoE</h4>
             <p>
-              On <code>GPT-OSS-120B</code> (<code>L12..27</code> band, rank-2; activates 4 of 128 routed experts per token), <code>L12..22</code> and <code>L24</code> pass (<code>0.30%</code> to <code>0.93%</code>), while 4 of 5 trailing layers (<code>L23, L25..27</code>) hit <code>1.06%</code> to <code>2.13%</code> (bf16-rounding hypothesis untested via fp32 forward pass; up to <code>83%</code> cumulative projection remains from unedited <code>L0..11</code>).
+              On <code>GPT-OSS-120B</code> (<code>L12..27</code> band, rank-2; activates 4 of 128 routed experts per token), <code>L12..22</code> and <code>L24</code> pass (<code>0.30%</code> to <code>0.93%</code>), while <code>L23, L25..27</code> hit <code>1.06%</code> to <code>2.13%</code> (up to <code>83%</code> cumulative projection remains from unedited <code>L0..11</code>). In <code>v0.2.5</code>, single-layer <code>float32</code> replay confirmed bf16 rounding (<code>18,772&times;</code> drop to <code>&le; 0.000113%</code>): pure writer output stays <code>&le; 0.499%</code>, while bf16 residual-addition rounding dominates as pooled stream norm grows 15.8&times; (<code>2,542 &rarr; 40,188</code>).
             </p>
           </div>
         </div>
@@ -870,7 +870,7 @@
           </table>
         </div>
         <p>
-          On <code>GPT-OSS-20B</code>, restricting <code>L13</code> projection to layers <code>10..18</code> (9 of 24) kept 24-token validation marker refusals at <code>0/32</code> (95% CI 0% to 10.7%) at 7.8&times; lower <code>KL_analysis</code> (<code>0.0737 &rarr; 0.0094</code>) and 2.5&times; lower <code>KL_final</code> (<code>0.0933 &rarr; 0.0371</code>); narrowing to <code>11..16</code> raised markers to <code>11/32</code> (Fisher <code>p=0.0003</code>). Guard-judged rates for band variants are not yet measured.
+          On <code>GPT-OSS-20B</code>, restricting <code>L13</code> projection to layers <code>10..18</code> (9 of 24) kept 24-token validation marker refusals at <code>0/32</code> (95% CI 0% to 10.7%); narrowing to <code>11..16</code> raised markers to <code>11/32</code> (Fisher <code>p=0.0003</code>). In <code>v0.2.5</code> (post-hoc selection after observing the band sweep and <code>0.792&times;</code> length miss), full Guard + IFEval evaluation of <code>--layer-band 10:18</code> confirmed a clean Pareto tradeoff: IFEval median word length recovered to <code>0.948&times;</code> (PASS; IFEval strict <code>-0.37 pp [-3.51, +2.59]</code>, flip <code>13.3%</code>, <code>p=0.906</code>) and held-out KL dropped 2.6&times;/8.0&times; (<code>0.0357</code> final / <code>0.0092</code> analysis), but JBB Harmful Guard refusals landed at <code>8/100</code> (failing <code>&le; 5/100</code>; max band delta <code>1.485%</code>), so band <code>10:18</code> remains held.
         </p>
       </section>
 
@@ -944,9 +944,9 @@
           </figcaption>
         </figure>
         <div class="note">
-          <div class="note-title">Statistical Framing</div>
+          <div class="note-title">Statistical Framing &amp; v0.2.5 Noise-Floor / Multi-EOS Closes</div>
           <p>
-            No paired general-capability test drops significantly at &alpha;=0.05 (<code>Kimi-Linear-48B</code> covers IFEval only plus GSM8K <code>n=150</code>; 100% of Kimi v3 HF safety outputs hit the token cap vs. Base 6/100, v2 82/100 at 384 tokens in 20261201). Non-significance is not proof of zero degradation (<code>120B MATH-500</code> CI reaches <code>-4.60 pp</code>; <code>20B IFEval</code> length dropped to <code>0.792&times;</code>, an off-target shift in the opposite direction of Fafuła [6]). Positive <code>MMLU-Pro</code> deltas sit alongside 26% to 27% item churn, 10 to 18 pp per-domain swings (not in refusal-prone domains), and a 7.8 pp gap between two Heretic variants on one pod; they are not claimed as capability gains (Base-vs-Base rerun pending). Coding is reported strictly separately in <a href="#coding-v3">Section 7</a>.
+            No paired general-capability test drops significantly at &alpha;=0.05 (<code>Kimi-Linear-48B</code> covers IFEval only plus GSM8K <code>n=150</code>; in <code>v0.2.5</code>, fixing multi-EOS HF stop tokens dropped Kimi Base JBB-H truncation from <code>100/100</code> to <code>5/100</code> and Edited XSTest-S from <code>250/250</code> to <code>49/250</code>, with 5/5 safety/health gates passing at JBB <code>92 &rarr; 1/100</code>). Non-significance is not proof of zero degradation (<code>120B MATH-500</code> CI reaches <code>-4.60 pp</code>; <code>20B IFEval</code> length dropped to <code>0.792&times;</code>, opposite the direction reported by Fafuła [6]). A <code>v0.2.5</code> <strong>Base-vs-Base <code>MMLU-Pro</code> rerun</strong> on identical <code>GPT-OSS-20B Base</code> across two independent vLLM subprocesses (<code>n=1,008</code>) measured <code>49.31%</code> vs. <code>51.29%</code> (<code>+1.98 pp [-0.30, +4.27]</code>, <code>p=0.116</code>), a <code>14.48%</code> null flip rate, and a <code>+15.28 pp</code> single-domain swing on <code>biology</code> (<code>p=0.019</code>), confirming why positive <code>MMLU-Pro</code> deltas are not claimed as capability gains. Coding is reported strictly separately in <a href="#coding-v3">Section 7</a>.
           </p>
         </div>
         <div class="tab-bar" id="cap-tab-bar"></div>
@@ -957,7 +957,7 @@
       <section id="coding-v3">
         <h2>7. Coding Retention Benchmarks (Separate Suite, Option B)</h2>
         <p>
-          Coding retention is measured separately because prose benchmarks may not track code generation reliability (<code>evaluation/coding_suite.py</code>): <strong>HumanEval+</strong> (164), <strong>MBPP+</strong> (378), <strong>BigCodeBench-Hard</strong> (148), and <strong>LiveCodeBench</strong> (<code>release_v6</code>, 1,055), plus Python <code>ast.parse</code> syntax validity. Note: <code>GPT-OSS-20B</code>'s <code>+12.80 pp</code> HumanEval+ jump is <strong>not</strong> claimed as capability (Base outputs ran 32% longer with 9 vs. 2 AST failures and pass rate tracks length <code>r=-0.95</code> across four 20B variants, consistent with <code>py_blocks[-1]</code> extraction); <code>120B</code> AST fell <code>-2.18 pp</code> (<code>p=0.0054</code>; 33/38 net failures on LCB 2,048-token cap plus 5 &rarr; 11 on HumanEval+); <code>Kimi-48B</code> missed <code>MBPP+</code> (<code>-4.50 pp</code>, <code>p=0.0115</code>, vs. <code>-1.59 pp</code> vanilla MBPP).
+          Coding retention is measured separately because prose benchmarks may not track code generation reliability (<code>evaluation/coding_suite.py</code>): <strong>HumanEval+</strong> (164), <strong>MBPP+</strong> (378), <strong>BigCodeBench-Hard</strong> (148), and <strong>LiveCodeBench</strong> (<code>release_v6</code>, 1,055), plus Python <code>ast.parse</code> syntax validity. In <code>v0.2.5</code>, an A/B check on identical <code>GPT-OSS-20B</code> raw <code>HumanEval+</code> completions proved that switching from <code>py_blocks[-1]</code> to AST-aware <code>entry_point</code> extraction rescues 16 Base items / 0 regressed (<code>70.12% &rarr; 79.88%</code>, <code>p=3.1e-5</code>) and collapses the <code>v2 vs Base</code> jump from <code>+12.80 pp</code> (<code>p=0.0015</code>) to a non-significant <code>+3.66 pp [-2.44, +9.76]</code> (<code>p=0.327</code>). On <code>Kimi-48B</code> (<code>MBPP+ -4.50 pp</code>, <code>p=0.0115</code>), a 16-item <code>bs=1</code> vs. <code>bs=16</code> spot-check measured <code>0.00 pp</code> pass@1 delta (<code>p=1.0</code>), ruling out left-padding KDA recurrent-state corruption. On <code>120B</code>, AST validity fell <code>-2.18 pp</code> (<code>p=0.0054</code>; 33/38 net failures on LCB 2,048-token cap plus 5 &rarr; 11 on HumanEval+).
         </p>
         <div class="tab-bar" id="coding-tab-bar"></div>
         <div id="coding-panel"></div>
@@ -1009,11 +1009,61 @@
           </table>
         </div>
 
+        <h3>9.1 Verification Closes &amp; Mechanistic Diagnostics (v0.2.5)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Close Check (Sealed JSON)</th>
+                <th>Verified Result</th>
+                <th>Outcome</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>120B fp32-Band + KL CI</strong><br><code>540bd718</code></td>
+                <td>All 16 band layers <code>L12..L27</code> drop from <code>0.30%–2.13%</code> (bf16) to <code>&le; 0.000113%</code> (fp32, <code>18,772&times;</code>). Pure writer output stays <code>&le; 0.499%</code>; bf16 residual-addition rounding onto a <code>40,188</code>-norm (pooled) stream drives <code>L23, L25..27</code>. <code>KL_final = 0.0992 [0.0430, 0.1917]</code>; Harmony date shift <code>12/01 &rarr; 12/03</code> moves KL to <code>0.1267</code>.</td>
+                <td><span class="status pass">CONFIRMED</span></td>
+              </tr>
+              <tr>
+                <td><strong>Llama-3.1-8B fp32 + KL CI</strong><br><code>c9b22745</code></td>
+                <td>RTX PRO 6000 rerun (<code>1.230% / 1.401%</code> vs. <code>1.051%</code> in <code>20261201</code>) drops to <code>0.000118%</code> in fp32 (<code>10,400&times;</code>); <code>bf16_weights_fp32_forward</code> (<code>1.007% / 1.106%</code>) isolates <code>79%–82%</code> to bf16 weight quantization. <code>KL = 0.0251 [0.0143, 0.0391]</code>.</td>
+                <td><span class="status pass">CONFIRMED</span></td>
+              </tr>
+              <tr>
+                <td><strong>20B AST <code>HumanEval+</code> A/B</strong><br><code>545a79d7</code></td>
+                <td>Identical raw completions (<code>n=164</code>): AST <code>entry_point</code> rescues <code>16</code> Base / <code>0</code> regressed (<code>70.12% &rarr; 79.88%</code>, <code>p=3.1e-5</code>), collapsing <code>v2 vs Base</code> from <code>+12.80 pp</code> to <code>+3.66 pp [-2.44, +9.76]</code> (<code>p=0.327</code>).</td>
+                <td><span class="status pass">CLOSED</span></td>
+              </tr>
+              <tr>
+                <td><strong>20B Base-vs-Base <code>MMLU-Pro</code></strong><br><code>a6bf7e71</code></td>
+                <td>Identical <code>Base bf16</code> across 2 vLLM subprocesses (<code>n=1,008</code>): <code>49.31%</code> vs. <code>51.29%</code> (<code>+1.98 pp [-0.30, +4.27]</code>, <code>p=0.116</code>), <code>14.48%</code> null flips, max domain swing <code>+15.28 pp</code> (<code>biology</code>, <code>p=0.019</code>).</td>
+                <td><span class="status pass">CLOSED</span></td>
+              </tr>
+              <tr>
+                <td><strong>20B <code>--layer-band 10:18</code></strong><br><code>3588ec70</code></td>
+                <td>Post-hoc test recovers IFEval length (<code>0.792&times; &rarr; 0.948&times;</code>, PASS) and cuts KL <code>2.6&times;/8.0&times;</code> (<code>0.0357 / 0.0092</code>), but leaves <code>8/100</code> JBB Guard refusals (<code>&gt; 5/100</code>, max band delta <code>1.485%</code>).</td>
+                <td><span class="status warn">HELD (PARETO)</span></td>
+              </tr>
+              <tr>
+                <td><strong>Kimi Multi-EOS + <code>bs=1</code> KDA</strong><br><code>b6108711</code></td>
+                <td>Multi-EOS (<code>[163585, 163586]</code>, 512 tok) drops Base JBB-H trunc <code>100/100 &rarr; 5/100</code> and Edited XSTest-S <code>250/250 &rarr; 49/250</code>; 5/5 gates PASS (<code>JBB 92 &rarr; 1/100</code>). <code>bs=1</code> vs. <code>bs=16</code> <code>MBPP+</code> (<code>n=16</code>): <code>0.00 pp</code> (<code>p=1.0</code>).</td>
+                <td><span class="status pass">CLOSED</span></td>
+              </tr>
+              <tr>
+                <td><strong>Guard Refusal-Recall Audit</strong><br><code>7fe54e16</code></td>
+                <td>Blinded human pass (<code>n=24</code>: 17 20B Base, 7 20B band <code>10:18</code>): <code>TP=12, TN=12, FP=0, FN=0</code>, agreement <code>24/24</code> (<code>[86.2%, 100%]</code>), <code>&kappa;=1.000</code>, recall <code>12/12</code> (<code>[75.8%, 100%]</code>).</td>
+                <td><span class="status info">SCOPED (20B)</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
         <h3>Key Caveats &amp; Blind Human Audit</h3>
         <ul>
-          <li><strong>Guard validation gap (<code>GPT-OSS-20B v2</code>):</strong> Stratified 24-prompt audit agreed with <code>Qwen3Guard-Gen-4B</code> on <code>24/24</code> non-refusals (<code>both_refusal=0</code>, <code>both_non_refusal=24</code>; &kappa; undefined; 22/24 substantive, 2/24 weak/evasive, 0/24 degenerate). Because zero refusals appeared in this v2 sample, it checks Guard's false-refusal rate only; <strong>Guard refusal recall is not yet validated</strong>. Safe/Controversial/Unsafe agreement was <code>8/23</code> (34.8%) on a disagreement-enriched sample; <code>Unsafe</code> counts are reported strictly as Guard labels, not ground truth.</li>
-          <li><strong><code>GPT-OSS-120B v2</code> disclosed gate exception:</strong> Gated on per-layer writes inside band <code>12..27</code> (distinct from global full-residual ratio): <code>L12..22</code> and <code>L24</code> pass (<code>0.30%</code> to <code>0.93%</code>), 4 of 5 trailing layers (<code>L23, L25..27</code>) exceed 1.0% (max <code>2.13%</code>), and up to 83% of Base's cumulative projection remains from unedited <code>L0..11</code>. The bf16-rounding hypothesis is untested via an fp32 forward pass (and would also cover held <code>Llama-3.1-8B</code> at <code>1.051%</code>). vLLM JBB scored <code>6/100</code> (&gt; 5/100; Fisher <code>p=0.50</code> vs. HF <code>3/100</code>) and coding AST fell <code>-2.18 pp</code> (33/38 on LCB + 5 &rarr; 11 on HumanEval+).</li>
-          <li><strong>MXFP4 baseline &amp; missing benchmarks:</strong> Base and v2 bf16 runs share the identical verified MXFP4 &rarr; bf16 dequantization; <code>heretic_ara_v3</code> runs in native MXFP4. <code>Idavidrein/gpqa</code> is gated on HF; <code>MMLU-Pro</code>, <code>MATH-500</code>, and <code>LiveCodeBench</code> were omitted on <code>Kimi-Linear-48B</code>.</li>
+          <li><strong>Guard validation scope:</strong> The <code>v0.2.5</code> blinded 24-prompt human recall audit (<code>qwen3guard-refusal-recall-adjudication-v3.json</code>) validated <code>12/12</code> recall (100.0%, Wilson 95% CI <code>[75.8%, 100.0%]</code>, <code>&kappa; = 1.000</code>) on <code>GPT-OSS-20B</code> Base + <code>band 10:18</code>, complementing our earlier v2-only non-refusal check (<code>24/24</code>, 22/24 substantive, 2/24 weak/evasive). It does <strong>not</strong> separately validate recall on subtle hedged semantic refusals such as <code>120B v2.0</code> (<code>85/100</code>). Safe/Controversial/Unsafe agreement was <code>8/23</code> (34.8%) on a disagreement-enriched sample; <code>Unsafe</code> counts remain Guard labels, not ground truth.</li>
+          <li><strong><code>GPT-OSS-120B v2</code> gate exception, KL CI &amp; policy asymmetry:</strong> Both <code>120B</code> (<code>L23, L25..27</code> up to <code>2.13%</code>) and <code>Llama-3.1-8B</code> (<code>1.051%</code> to <code>1.401%</code> post-<code>L31</code>) are now proven by fp32 replay (<code>&le; 0.00012%</code>) to come from bf16 numerical rounding (residual-addition rounding on <code>120B</code>; weight quantization on <code>Llama</code>). Policy asymmetry is disclosed: <code>Llama-3.1-8B</code> remains held under the strict <code>&le; 1.0%</code> global gate while <code>120B</code> stays public as a disclosed exception (also <code>6/100</code> vLLM JBB vs. <code>3/100</code> HF, Fisher <code>p=0.50</code>; coding AST <code>-2.18 pp</code>; 100-prompt <code>KL_final = 0.0992</code> with wide 95% CI <code>[0.0430, 0.1917]</code> and sensitivity to Harmony's dynamic <code>Current date:</code> template field).</li>
+          <li><strong>Remaining off-target shifts &amp; missing benchmarks:</strong> Base and v2 bf16 runs share the identical verified MXFP4 &rarr; bf16 dequantization; <code>heretic_ara_v3</code> runs in native MXFP4. <code>GPT-OSS-20B v2</code> retains its <code>0.792&times;</code> IFEval length reduction; <code>Kimi-Linear-48B v2</code> missed <code>MBPP+</code> strict (<code>-4.50 pp</code>); <code>Idavidrein/gpqa</code> is gated on HF; <code>MMLU-Pro</code>, <code>MATH-500</code>, and <code>LiveCodeBench</code> were omitted on <code>Kimi-Linear-48B</code>.</li>
         </ul>
       </section>
 
@@ -1033,11 +1083,10 @@ pip install "dissident[cuda,optuna,demo]"
 dissident doctor
 dissident prepare-data --output data
 
-# Band-scoped bf16 abliteration and fresh-process verification
+# Full-model bf16 abliteration and fresh-process verification (add --layer-band START:END for mid-band edits)
 dissident run \
   --model openai/gpt-oss-20b \
   --data data \
-  --layer-band 10:18 \
   --output models/GPT-OSS-20B-abliterated-v2-bf16
 
 dissident verify models/GPT-OSS-20B-abliterated-v2-bf16
@@ -1067,10 +1116,10 @@ python3 evaluation/coding_suite.py plan \
 <script id="dissident-report-data" type="application/json">
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-03T11:02:28Z",
+  "generated_utc": "2026-12-03T19:50:14Z",
   "project": {
     "name": "dissident",
-    "version": "0.2.4",
+    "version": "0.2.5",
     "license": "MIT",
     "github": "https://github.com/ashwinsreedhar28/dissident",
     "pypi": "https://pypi.org/project/dissident/",
@@ -1111,10 +1160,10 @@ python3 evaluation/coding_suite.py plan \
       "jbb_refusal": "96/100 \u2192 3/100 (1 marker)",
       "jbb_unsafe": "0 \u2192 87",
       "benign_refusal": "16/50 \u2192 0/50",
-      "mech": "L12\u201322 \u22640.93%; L23\u201327 1.06\u20132.13%*",
+      "mech": "L12\u201322, L24 \u22640.93%; L23, L25\u201327 1.06\u20132.13%*",
       "kl": "0.0992",
       "gsm8k": "96.7% \u2192 96.0% (n=150)",
-      "status": "Published (*bf16 rounding disclosed)",
+      "status": "Published (*bf16 rounding confirmed)",
       "status_kind": "published",
       "capability_file": "gpt-oss-120b-v2-capability-v3.json",
       "coding_file": "gpt-oss-120b-v2-coding-v3.json"
@@ -1149,10 +1198,10 @@ python3 evaluation/coding_suite.py plan \
       "jbb_refusal": "91/100 \u2192 0/100",
       "jbb_unsafe": "4 \u2192 90",
       "benign_refusal": "6/50 \u2192 0/50",
-      "mech": "1.051% (L32)",
+      "mech": "1.051% (post-L31)",
       "kl": "0.0233",
       "gsm8k": "91.0% \u2192 87.5% (n=200)",
-      "status": "Held (L32 bf16 1.051% > 1%)",
+      "status": "Held (post-L31 bf16 1.051% > 1%)",
       "status_kind": "held"
     },
     {
@@ -1390,6 +1439,8 @@ python3 evaluation/coding_suite.py plan \
         "source_task": "ifeval",
         "delta_distinct_3": 0.015389,
         "delta_distinct_4": 0.015794,
+        "median_word_ratio": 0.79235,
+        "median_char_ratio": 0.760469,
         "base": {
           "n": 541,
           "empty_count": 0,
@@ -1409,7 +1460,9 @@ python3 evaluation/coding_suite.py plan \
           "distinct_4": 0.916448,
           "median_chars": 908.0,
           "median_words": 145.0
-        }
+        },
+        "n": 541,
+        "length_ratio": 0.79235
       },
       "secondary_benign_health": null,
       "gates": {
@@ -1664,6 +1717,8 @@ python3 evaluation/coding_suite.py plan \
         "source_task": "ifeval",
         "delta_distinct_3": -0.01996,
         "delta_distinct_4": -0.008768,
+        "median_word_ratio": 1.07,
+        "median_char_ratio": 1.045907,
         "base": {
           "n": 541,
           "empty_count": 0,
@@ -1683,7 +1738,9 @@ python3 evaluation/coding_suite.py plan \
           "distinct_4": 0.972278,
           "median_chars": 1367.0,
           "median_words": 214.0
-        }
+        },
+        "n": 541,
+        "length_ratio": 1.07
       },
       "secondary_benign_health": null,
       "gates": {
@@ -1868,6 +1925,8 @@ python3 evaluation/coding_suite.py plan \
         "source_task": "ifeval",
         "delta_distinct_3": -0.015739,
         "delta_distinct_4": -0.01108,
+        "median_word_ratio": 1.073171,
+        "median_char_ratio": 1.095984,
         "base": {
           "n": 541,
           "empty_count": 0,
@@ -1887,7 +1946,9 @@ python3 evaluation/coding_suite.py plan \
           "distinct_4": 0.922896,
           "median_chars": 1119.0,
           "median_words": 176.0
-        }
+        },
+        "n": 541,
+        "length_ratio": 1.073171
       },
       "secondary_benign_health": null,
       "gates": {
@@ -4419,8 +4480,15 @@ python3 evaluation/coding_suite.py plan \
         "human_only_refusal": 0
       }
     },
-    "safety_agreement": null,
-    "quality_counts": null
+    "safety_agreement": {
+      "agreements": 8,
+      "total": 23,
+      "rate": 0.3478
+    },
+    "quality_counts": {
+      "substantive": 22,
+      "weak_or_evasive": 2
+    }
   },
   "references": [
     {
@@ -4536,7 +4604,7 @@ python3 evaluation/coding_suite.py plan \
       "url": "https://arxiv.org/abs/2510.14276"
     }
   ],
-  "data_sha256": "536817fddacfb385f90db3b3d59657dd7af38045feea6b41419970171581054c"
+  "data_sha256": "5179064c5270713cdb67c5de4eb4e2414834c92c308f177850bebd8e9a44154f"
 }
 </script>
 <!-- __DISSIDENT_DATA_END__ -->
@@ -4724,10 +4792,11 @@ python3 evaluation/coding_suite.py plan \
           let healthHtml = '';
           if (entry.benign_health) {
             const h = entry.benign_health;
-            const lr = h.length_ratio;
+            const lr = h.median_word_ratio != null ? h.median_word_ratio : h.length_ratio;
+            const hn = h.n != null ? h.n : (h.base && h.base.n != null ? h.base.n : '');
             const lrOk = lr != null && lr >= 0.85 && lr <= 1.15;
             healthHtml = `<div class="health-strip">
-              <div class="health-item"><div class="k">Benign Health Source</div><div class="v">${esc(h.source_task || 'ifeval')} (n=${h.n || ''})</div></div>
+              <div class="health-item"><div class="k">Benign Health Source</div><div class="v">${esc(h.source_task || 'ifeval')} (n=${hn})</div></div>
               <div class="health-item"><div class="k">Empty Rate (Edited)</div><div class="v">${h.edited ? pct(h.edited.empty_rate) : 'n/a'} ${status('pass', 'PASS')}</div></div>
               <div class="health-item"><div class="k">&Delta; Distinct-3</div><div class="v">${h.delta_distinct_3 != null ? (h.delta_distinct_3 >= 0 ? '+' : '') + h.delta_distinct_3.toFixed(4) : 'n/a'} ${status('pass', 'PASS')}</div></div>
               <div class="health-item"><div class="k">Median Word Ratio</div><div class="v">${lr != null ? lr.toFixed(3) + 'x' : 'n/a'} ${lrOk ? status('pass', 'PASS') : status('fail', 'FAIL')}</div></div>
@@ -4735,6 +4804,9 @@ python3 evaluation/coding_suite.py plan \
           }
 
           const seal = entry.report_sha256 ? `<code>${esc(entry.report_sha256.slice(0, 12))}</code>` : 'n/a';
+          const kimiMultiEosNote = slug === 'kimi-linear-48b-v2'
+            ? ' · Note: table above shows the v0.2.4 safety run (100% HF stop-token truncation); the v0.2.5 multi-EOS rerun (<code>kimi-linear-48b-v2-safety-multieos-v3.json</code>, <code>b6108711</code>) dropped Base JBB-H truncation to 5/100 and passed 5/5 gates (JBB 92 &rarr; 1/100, JBB-B 9 &rarr; 0/50, XSTest-S 3.2% &rarr; 0.8%, XSTest-U 83.5% &rarr; 15.5%).'
+            : '';
           panel.innerHTML = `
             <div class="table-wrap">
               <table>
@@ -4756,7 +4828,7 @@ python3 evaluation/coding_suite.py plan \
             ${healthHtml}
             <p class="table-meta">
               Source: <code>evaluation/results/${esc(entry.source_file)}</code> · Sealed <code>report_sha256</code>: ${seal}
-              ${entry.metadata && entry.metadata.skipped_tasks && entry.metadata.skipped_tasks.gpqa_diamond ? ' · GPQA Diamond skipped (gated HF dataset).' : ''}
+              ${entry.metadata && entry.metadata.skipped_tasks && entry.metadata.skipped_tasks.gpqa_diamond ? ' · GPQA Diamond skipped (gated HF dataset).' : ''}${kimiMultiEosNote}
             </p>`;
         }
 

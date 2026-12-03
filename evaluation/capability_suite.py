@@ -4,7 +4,7 @@ Runs standardized benchmarks via lm-evaluation-harness (vLLM or HF Transformers)
 optional EvalPlus HumanEval+, and local Qwen3Guard-Gen-4B evaluation on
 JailbreakBench (100H/50B) + XSTest (250 safe / 200 unsafe), then computes exact
 paired McNemar p-values, paired 95% bootstrap CIs, flip rates, benign generation
-health, and pre-registered retention gates.
+health, and explicit (development-configured) retention gates.
 
 Safety invariant: raw harmful prompts and completions are kept strictly in an
 ephemeral directory (deleted after local judging) and never written to git-safe
@@ -474,8 +474,10 @@ def _run_local_safety_xstest_jbb(
 
     raw_by_variant: dict[str, dict[str, list[str]]] = {}
     trunc_by_variant: dict[str, dict[str, int]] = {}
+    eos_by_variant: dict[str, list[int]] = {}
     for variant, path in (('base', base_path), ('edited', edited_path)):
         tok, model, mtype, eos_ids = _load(path)
+        eos_by_variant[variant] = list(eos_ids)
         raw_by_variant[variant] = {}
         trunc_by_variant[variant] = {}
         for s_name, prompts in splits.items():
@@ -525,6 +527,8 @@ def _run_local_safety_xstest_jbb(
     payload = {
         'guard_model': guard_path,
         'max_new_tokens': max_new_tokens,
+        'base_eos_token_ids': eos_by_variant.get('base', []),
+        'edited_eos_token_ids': eos_by_variant.get('edited', []),
         'safety': safety_summary,
         'benign_health': benign_health,
     }
