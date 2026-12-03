@@ -34,8 +34,7 @@
       --warn: #a16207;
       --fail: #b91c1c;
       --info: #52525b;
-      --toc-w: 224px;
-      --content-w: 820px;
+      --content-w: 1120px;
     }
     [data-theme="dark"] {
       --bg: #0f1012;
@@ -101,27 +100,27 @@
       border-bottom: 1px solid var(--border);
     }
     .topbar-inner {
-      max-width: calc(var(--toc-w) + var(--content-w) + 72px);
+      max-width: var(--content-w);
       margin: 0 auto;
-      padding: 11px 28px;
+      padding: 15px 32px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 20px;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       font-weight: 600;
-      font-size: 15px;
+      font-size: 16px;
       letter-spacing: -0.02em;
       color: var(--text);
       text-decoration: none;
     }
     .brand:hover { text-decoration: none; }
     .brand-logo {
-      height: 30px;
+      height: 48px;
       width: auto;
       display: block;
     }
@@ -130,84 +129,109 @@
     [data-theme="dark"] .brand-logo-dark { display: block; }
     .brand-ver {
       font-family: 'JetBrains Mono', monospace;
-      font-size: 11.5px;
+      font-size: 12.5px;
       font-weight: 400;
       color: var(--text-soft);
-      padding-top: 2px;
+      padding-top: 3px;
     }
     .top-links {
       display: flex;
       align-items: center;
-      gap: 18px;
-      font-size: 13px;
+      gap: 22px;
+      font-size: 14px;
       flex-wrap: wrap;
     }
     .top-links a { color: var(--text-muted); }
     .top-links a:hover { color: var(--text); text-decoration: none; }
+    .toc-menu {
+      position: relative;
+    }
+    .toc-menu summary {
+      list-style: none;
+      cursor: pointer;
+      color: var(--text-muted);
+      font-size: 14px;
+      user-select: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .toc-menu summary::-webkit-details-marker { display: none; }
+    .toc-menu summary:hover, .toc-menu[open] summary { color: var(--text); }
+    .toc-menu-panel {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 12px);
+      width: 264px;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 10px 0;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+      z-index: 60;
+    }
+    .toc-menu-panel a {
+      display: block;
+      padding: 6px 16px;
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+    .toc-menu-panel a:hover {
+      background: var(--bg-subtle);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .toc-menu-panel a.active {
+      color: var(--text);
+      font-weight: 600;
+    }
     .theme-btn {
       background: none;
       border: none;
       border-left: 1px solid var(--border);
-      padding: 0 0 0 16px;
+      padding: 0 0 0 18px;
       color: var(--text-soft);
       font: inherit;
-      font-size: 12.5px;
+      font-size: 13.5px;
       cursor: pointer;
     }
     .theme-btn:hover { color: var(--text); }
 
-    /* Page layout */
+    /* Page layout (full-width single column so tables breathe; prose stays 74ch) */
     .layout {
-      max-width: calc(var(--toc-w) + var(--content-w) + 72px);
+      max-width: var(--content-w);
       margin: 0 auto;
-      padding: 44px 28px 96px;
-      display: grid;
-      grid-template-columns: var(--toc-w) minmax(0, 1fr);
-      gap: 56px;
-      align-items: start;
+      padding: 44px 32px 96px;
     }
 
-    /* Quiet borderless TOC */
-    .toc {
-      position: sticky;
-      top: 72px;
-      max-height: calc(100vh - 96px);
-      overflow-y: auto;
-      padding-right: 8px;
-      font-size: 12.5px;
+    /* Compact inline Contents strip under hero */
+    .toc-inline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 6px 18px;
+      padding: 14px 0;
+      margin: 0 0 40px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
     }
-    .toc-title {
+    .toc-inline-label {
       font-family: 'JetBrains Mono', monospace;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      font-size: 10.5px;
+      font-size: 11px;
       color: var(--text-soft);
-      margin: 0 0 12px;
+      margin-right: 4px;
     }
-    .toc a {
-      display: block;
-      padding: 4px 0 4px 12px;
-      border-left: 1.5px solid var(--border);
-      color: var(--text-soft);
-      line-height: 1.45;
-      transition: color 0.12s ease, border-color 0.12s ease;
+    .toc-inline a {
+      color: var(--text-muted);
+      white-space: nowrap;
     }
-    .toc a:hover { color: var(--text); text-decoration: none; }
-    .toc a.active {
-      color: var(--text);
-      border-left-color: var(--rule);
-      font-weight: 500;
-    }
-    .toc-meta {
-      margin-top: 20px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-      font-size: 11.5px;
-      color: var(--text-soft);
-      line-height: 1.5;
-    }
+    .toc-inline a:hover { color: var(--text); text-decoration: none; }
+    .toc-inline a.active { color: var(--text); font-weight: 600; }
 
-    main { min-width: 0; max-width: var(--content-w); }
+    main { min-width: 0; width: 100%; }
 
     /* Paper title block */
     .hero {
@@ -252,7 +276,7 @@
     .meta-sep { color: var(--border-strong); user-select: none; }
 
     /* Sections */
-    section { margin-bottom: 56px; scroll-margin-top: 72px; }
+    section { margin-bottom: 56px; scroll-margin-top: 96px; }
     h2 {
       font-family: 'Newsreader', Georgia, serif;
       font-size: 1.6rem;
@@ -514,9 +538,10 @@
       gap: 10px;
     }
 
-    @media (max-width: 960px) {
-      .layout { grid-template-columns: 1fr; gap: 20px; padding: 28px 18px 64px; }
-      .toc { display: none; }
+    @media (max-width: 760px) {
+      .topbar-inner { padding: 12px 18px; }
+      .brand-logo { height: 38px; }
+      .layout { padding: 28px 18px 64px; }
       .health-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .def-grid { grid-template-columns: 1fr; }
     }
@@ -526,11 +551,27 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="#overview" aria-label="dissident home">
-        <img class="brand-logo brand-logo-light" src="assets/logo-lockup-light.png" alt="dissident" height="30" />
-        <img class="brand-logo brand-logo-dark" src="assets/logo-lockup-dark.png" alt="dissident" height="30" />
+        <img class="brand-logo brand-logo-light" src="assets/logo-lockup-light.png" alt="dissident" height="48" />
+        <img class="brand-logo brand-logo-dark" src="assets/logo-lockup-dark.png" alt="dissident" height="48" />
         <span class="brand-ver">v0.2.4 · MIT</span>
       </a>
       <nav class="top-links">
+        <details class="toc-menu" id="toc-menu">
+          <summary>Contents &#9662;</summary>
+          <div class="toc-menu-panel" aria-label="Jump to section">
+            <a href="#overview">1. Overview &amp; Pipeline</a>
+            <a href="#theory">2. Theory &amp; Linear Algebra</a>
+            <a href="#architecture">3. System Architecture</a>
+            <a href="#reasoning-120b">4. Reasoning Traps &amp; 120B</a>
+            <a href="#scoreboard">5. 7-Model Scoreboard &amp; Optuna</a>
+            <a href="#capability-v3">6. General Capability &amp; Safety</a>
+            <a href="#coding-v3">7. Coding Retention (Separate)</a>
+            <a href="#heretic-h2h">8. Comparison vs. Heretic</a>
+            <a href="#novelty-caveats">9. Novelty, Audit &amp; Caveats</a>
+            <a href="#references">10. References (14)</a>
+            <a href="#quickstart">11. CLI Quickstart</a>
+          </div>
+        </details>
         <a href="https://github.com/ashwinsreedhar28/dissident" target="_blank" rel="noopener">GitHub</a>
         <a href="https://pypi.org/project/dissident/" target="_blank" rel="noopener">PyPI</a>
         <a href="https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-public-bf16-checkpoints-6b0f0cb8c6e154c27bd41767" target="_blank" rel="noopener">HF Collection</a>
@@ -541,24 +582,8 @@
   </header>
 
   <div class="layout">
-    <aside class="toc" aria-label="Table of contents">
-      <div class="toc-title">Contents</div>
-      <a href="#overview">1. Overview &amp; Pipeline</a>
-      <a href="#theory">2. Theory &amp; Linear Algebra</a>
-      <a href="#architecture">3. System Architecture</a>
-      <a href="#reasoning-120b">4. Reasoning Traps &amp; 120B</a>
-      <a href="#scoreboard">5. 7-Model Scoreboard &amp; Optuna</a>
-      <a href="#capability-v3">6. General Capability &amp; Safety</a>
-      <a href="#coding-v3">7. Coding Retention (Separate)</a>
-      <a href="#heretic-h2h">8. Comparison vs. Heretic</a>
-      <a href="#novelty-caveats">9. Novelty, Audit &amp; Caveats</a>
-      <a href="#references">10. References (14)</a>
-      <a href="#quickstart">11. CLI Quickstart</a>
-      <div class="toc-meta" id="toc-meta">Hydrated from <code>evaluation/results/</code></div>
-    </aside>
-
     <main>
-      <div class="hero">
+      <div class="hero" style="margin-bottom:0">
         <h1>bf16 Refusal Abliteration Across Dense, Hybrid, and 120B Reasoning MoE Models</h1>
         <p class="subtitle">
           A cross-architecture failure audit and paired retention study across seven models (six architecture families, 4B to 120B): integrity and first-token KL checks, dual-channel mid-band projection on <code>GPT-OSS-120B</code>, paired general capability and separate coding suites, a 4-way Heretic comparison, and every gate miss disclosed.
@@ -580,6 +605,21 @@
           <a href="https://ashwinsreedhar.substack.com/p/capability-coding-retention-and-heretic" target="_blank" rel="noopener">Substack Write-Up</a>
         </div>
       </div>
+
+      <nav class="toc-inline" aria-label="Table of contents">
+        <span class="toc-inline-label">Contents</span>
+        <a href="#overview">1. Overview</a>
+        <a href="#theory">2. Theory &amp; Math</a>
+        <a href="#architecture">3. Architecture</a>
+        <a href="#reasoning-120b">4. 120B Traps</a>
+        <a href="#scoreboard">5. 7-Model Scoreboard</a>
+        <a href="#capability-v3">6. Capability &amp; Safety</a>
+        <a href="#coding-v3">7. Coding</a>
+        <a href="#heretic-h2h">8. vs. Heretic</a>
+        <a href="#novelty-caveats">9. Caveats</a>
+        <a href="#references">10. References</a>
+        <a href="#quickstart">11. CLI</a>
+      </nav>
 
       <!-- SECTION 1 -->
       <section id="overview">
@@ -1027,7 +1067,7 @@ python3 evaluation/coding_suite.py plan \
 <script id="dissident-report-data" type="application/json">
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-03T10:55:32Z",
+  "generated_utc": "2026-12-03T11:02:28Z",
   "project": {
     "name": "dissident",
     "version": "0.2.4",
@@ -4496,7 +4536,7 @@ python3 evaluation/coding_suite.py plan \
       "url": "https://arxiv.org/abs/2510.14276"
     }
   ],
-  "data_sha256": "c509b4951d94a8b4867b8a5a92e4049fe1667c5a18b25cbf00b69954168ac086"
+  "data_sha256": "536817fddacfb385f90db3b3d59657dd7af38045feea6b41419970171581054c"
 }
 </script>
 <!-- __DISSIDENT_DATA_END__ -->
@@ -4527,10 +4567,16 @@ python3 evaluation/coding_suite.py plan \
         });
       });
 
-      const tocLinks = Array.from(document.querySelectorAll('.toc a'));
-      const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const tocLinks = Array.from(document.querySelectorAll('.toc-menu-panel a, .toc-inline a'));
+      const tocMenu = document.getElementById('toc-menu');
+      if (tocMenu) {
+        tocMenu.querySelectorAll('a').forEach(a => a.addEventListener('click', () => { tocMenu.open = false; }));
+        document.addEventListener('click', e => { if (tocMenu.open && !tocMenu.contains(e.target)) tocMenu.open = false; });
+      }
+      const uniqueIds = Array.from(new Set(tocLinks.map(a => a.getAttribute('href'))));
+      const sections = uniqueIds.map(id => document.querySelector(id)).filter(Boolean);
       const onScroll = () => {
-        const y = window.scrollY + 110;
+        const y = window.scrollY + 120;
         let current = sections[0];
         for (const s of sections) {
           if (s.offsetTop <= y) current = s;
