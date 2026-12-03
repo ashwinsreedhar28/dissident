@@ -1,10 +1,12 @@
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/assets/logo-lockup-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/assets/logo-lockup-light.png" />
-    <img src="https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/assets/logo-lockup-light.png" alt="dissident" height="84" />
-  </picture>
-</p>
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/assets/logo-lockup-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/assets/logo-lockup-light.png" />
+  <img src="https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/assets/logo-lockup-light.png" alt="dissident" width="460" />
+</picture>
+
+### Reproducible bf16 refusal-direction abliteration, mechanistic verification & local safety evaluation
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/ashwinsreedhar28/dissident/blob/main/LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/dissident.svg)](https://pypi.org/project/dissident/)
@@ -13,9 +15,11 @@
 [![Interactive Report](https://img.shields.io/badge/Report-GitHub%20Pages-teal.svg)](https://ashwinsreedhar28.github.io/dissident/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://github.com/ashwinsreedhar28/dissident/blob/main/pyproject.toml)
 
-Reproducible bf16 refusal-direction abliteration, mechanistic verification, and local safety evaluation (MIT; formerly `persona-lab`).
+</div>
 
-`dissident` extracts refusal directions and projects residual writers directly in bf16 across dense, hybrid-attention, post-RMSNorm, and Mixture-of-Experts models. Original weights are hashed and left untouched. Every exported checkpoint is written to a separate directory and gated by SHA-256 tensor checks, a `0.0` fresh-process reload diff, `<= 1%` forward-pass mechanical suppression, held-out harmless KL `<= 0.10`, and matched local `Qwen3Guard-Gen-4B` evaluation.
+---
+
+`dissident` (MIT; formerly `persona-lab`) extracts refusal directions and projects residual writers directly in bf16 across dense, hybrid-attention, post-RMSNorm, and Mixture-of-Experts models. Original weights are hashed and left untouched. Every exported checkpoint is written to a separate directory and gated by SHA-256 tensor checks, a `0.0` fresh-process reload diff, `<= 1%` forward-pass mechanical suppression, held-out harmless KL `<= 0.10`, and matched local `Qwen3Guard-Gen-4B` evaluation.
 
 ![dissident split-pane TUI](https://raw.githubusercontent.com/ashwinsreedhar28/dissident/main/assets/tui_demo.png)
 *Split-pane terminal TUI (`demo/tui_demo.py`) streaming Base vs. Abliterated v2 side-by-side on `benign-017` (`sudo` over-refusal prompt).*
