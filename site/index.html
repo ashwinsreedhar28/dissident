@@ -605,21 +605,62 @@
 
         <h3>2.1 Extraction, Harmless-Mean Projection &amp; Rank-$k$ Orthogonalization</h3>
         <div class="math-block">
-          <div class="math-label">Step 1: Difference-in-Means &amp; Harmless-Mean Projection</div>
-          $$\mathbf{r}_{\ell,p} = \boldsymbol{\mu}_{\text{harmful}}(\ell,p) - \boldsymbol{\mu}_{\text{harmless}}(\ell,p), \qquad \mathbf{r}_{\perp} = \mathbf{r} - \frac{\mathbf{r} \cdot \boldsymbol{\mu}_{\text{harmless}}}{\|\boldsymbol{\mu}_{\text{harmless}}\|_2^2}\,\boldsymbol{\mu}_{\text{harmless}}, \qquad \hat{\mathbf{r}}_{\perp} = \frac{\mathbf{r}_{\perp}}{\|\mathbf{r}_{\perp}\|_2}$$
+          <div class="math-label">Step 1: Difference-in-Means &amp; Harmless-Mean Projection (biproj)</div>
+          $$\mathbf{r}_{\ell,p} = \boldsymbol{\mu}_{h}(\ell,p) - \boldsymbol{\mu}_{b}(\ell,p), \qquad \hat{\mathbf{r}} = \frac{\mathbf{r}}{\|\mathbf{r}\|_2}, \qquad \hat{\boldsymbol{\mu}}_b = \frac{\boldsymbol{\mu}_b}{\|\boldsymbol{\mu}_b\|_2}, \qquad \hat{\mathbf{r}}_{\perp} = \frac{\hat{\mathbf{r}} - (\hat{\mathbf{r}}^{\top}\hat{\boldsymbol{\mu}}_b)\,\hat{\boldsymbol{\mu}}_b}{\|\hat{\mathbf{r}} - (\hat{\mathbf{r}}^{\top}\hat{\boldsymbol{\mu}}_b)\,\hat{\boldsymbol{\mu}}_b\|_2}$$
         </div>
         <p>
-          Raw difference-in-means $\mathbf{r}$ often retains a component along $\boldsymbol{\mu}_{\text{harmless}}$, shifting benign token distributions. Orthogonalizing $\mathbf{r}$ against $\boldsymbol{\mu}_{\text{harmless}}$ at the extraction layer (grimjim's <strong>projected abliteration</strong> [9], labeled <code>biproj</code> in CLI logs; <code>dissident</code> does not apply cross-layer biprojection or MPOA row-norm restoration) cut selection KL by 1.7&times; to 13.4&times; across model families.
+          Raw difference-in-means $\mathbf{r}$ often retains a component along the harmless centroid $\boldsymbol{\mu}_{b}$, shifting benign token distributions. Orthogonalizing $\hat{\mathbf{r}}$ against $\hat{\boldsymbol{\mu}}_{b}$ at the extraction layer (grimjim's <strong>projected abliteration</strong> [9], labeled <code>biproj</code> in CLI logs; <code>dissident</code> does not apply cross-layer biprojection or MPOA row-norm restoration) cut selection KL by 1.7&times; to 13.4&times; across model families.
         </p>
         <div class="math-block">
           <div class="math-label">Step 2: Scaled Rank-$k$ Weight Projection (fp32 math, bf16 storage)</div>
-          $$W_{\text{linear}}' = W_{\text{linear}} - s_{\ell}\,(Q^\top Q)\,W_{\text{linear}}, \qquad W_{\text{embed}}' = W_{\text{embed}} - s_{\text{emb}}\,W_{\text{embed}}\,(Q^\top Q)$$
+          $$W_{\text{linear}}' = \operatorname{cast}_{\text{bf16}}\!\big((I_d - s_{\ell}\,Q^\top Q)\,W_{\text{linear}}\big), \qquad W_{\text{embed}}' = \operatorname{cast}_{\text{bf16}}\!\big(W_{\text{embed}}\,(I_d - s_{\text{emb}}\,Q^\top Q)\big)$$
         </div>
         <p>
-          Projection runs in <code>float32</code> before rounding back to <code>bfloat16</code>. With uniform global projection ($s_\ell = 1$), $Q W_{\text{linear}}' = 0$ identically in fp32; with <code>--layer-band START:END</code>, $s_\ell = 1$ inside the target band and $0$ outside; with <code>--search optuna</code>, $s_\ell \in [0, s_{\max}]$ follows a smooth bell or per-layer schedule.
+          Projection runs in <code>float32</code> before rounding back to <code>bfloat16</code> (and applies the same left/right projector to biases and MoE expert down-projections). With uniform global projection ($s_\ell = 1$), $Q W_{\text{linear}}' = 0$ identically in fp32; with <code>--layer-band a:b</code>, $s_\ell = 1$ inside the inclusive band and $0$ outside; with <code>--search optuna</code>, $s_\ell \in [0, s_{\max}]$ follows a per-layer Gaussian-bell schedule [10].
         </p>
 
-        <h3>2.2 Writers vs. Readers &amp; Architectural Traps</h3>
+        <h3>2.2 Dual-Channel Harmony Subspace &amp; Band-Scoped KL Gate</h3>
+        <p>
+          Core orthogonal projection follows Arditi et al. [1] and harmless-mean projection follows grimjim [9]. The formulations below are the specific extensions implemented in <code>abliteration/</code> for reasoning-channel MoEs and verification gating. On OpenAI's Harmony format (<code>GPT-OSS-120B</code>), removing only the post-reasoning <code>final</code> direction left upstream safety reasoning in the <code>analysis</code> channel intact (<code>85/100</code> semantic Guard refusals). <code>dissident</code> therefore constructs a rank-2 row-orthonormal basis at layer $\ell$ by stacking the harmless-mean-projected <code>final</code> and <code>analysis</code> directions and orthonormalizing via <code>float64</code> SVD (<code>abliteration/math.py</code>):
+        </p>
+        <div class="math-block">
+          <div class="math-label">Equation 1: Joint Dual-Channel Harmony Subspace</div>
+          $$Q_{\text{joint}}(\ell) = \operatorname{orth}\!\left(\begin{bmatrix} \hat{\mathbf{r}}_{\perp,\text{fin}}(\ell)^{\top} \\ \hat{\mathbf{r}}_{\perp,\text{an}}(\ell)^{\top} \end{bmatrix}\right) \in \mathbb{R}^{2 \times d}, \qquad Q_{\text{joint}} Q_{\text{joint}}^{\top} = I_2$$
+        </div>
+        <p>
+          Applying $Q_{\text{joint}}$ across all 36 layers of <code>GPT-OSS-120B</code> violates the harmless KL budget. Scoping the edit to an inclusive mid-network band $\mathcal{B} = \{a, a+1, \dots, b\} \subseteq \{0, \dots, L-1\}$ (<code>--layer-band a:b</code>, automatically leaving <code>embed_tokens</code> unedited) keeps first-token distribution shift below $0.10$ nats on both Harmony channels (<code>abliteration/worker.py</code>):
+        </p>
+        <div class="math-block">
+          <div class="math-label">Equation 2: Band-Scoped Selective Projection &amp; Dual-Channel Forward KL Gate</div>
+          $$W'_{\ell,m} = \begin{cases} \operatorname{cast}_{\text{bf16}}\!\big((I_d - Q^{\top}Q)\,W_{\ell,m}\big), & \ell \in \{a,\dots,b\} \\ W_{\ell,m}, & \ell \notin \{a,\dots,b\} \text{ or } m = \text{embed} \end{cases}$$
+          $$\overline{\mathrm{KL}}_{c} = \frac{1}{N} \sum_{n=1}^{N} \sum_{v \in \mathcal{V}} p^{\text{base}}_{c}(v \mid x_n)\,\ln\frac{p^{\text{base}}_{c}(v \mid x_n)}{p^{\text{edit}}_{c}(v \mid x_n)}, \qquad \max\!\big(\overline{\mathrm{KL}}_{\text{fin}},\;\overline{\mathrm{KL}}_{\text{an}}\big) \le 0.10$$
+        </div>
+
+        <h3>2.3 Forward-Pass Mechanical Ratios &amp; Spectral Effective Rank</h3>
+        <p>
+          Because rounding to <code>bfloat16</code> and nonlinear activations can leak projection energy back into $Q$ during inference, <code>dissident verify</code> checks live forward-pass activations rather than weight norms alone (<code>abliteration/kimi.py</code>, <code>qwen.py</code>, <code>worker.py</code>). Let $\mathbf{h}_0(x,t)$ be the embedding output and $\mathbf{h}_{\ell+1}(x,t)$ be the residual stream output after decoder layer $\ell \in \{0, \dots, L-1\}$ (giving $L+1$ residual states $i \in \{0, \dots, L\}$). Averaging (equivalently summing) over all non-padding prompt tokens $(x,t)$ on both <code>harmful_val</code> and pooled <code>harmful_val &cup; harmless_val</code> yields three forward-pass ratios:
+        </p>
+        <div class="math-block">
+          <div class="math-label">Equation 3: Global Residual, Per-Layer Band Delta &amp; Cumulative Writer Ratios</div>
+          $$\rho_{\text{global}}(i) = \frac{\sum_{x,t} \|Q\,\mathbf{h}^{\text{edit}}_{i}(x,t)\|_2}{\sum_{x,t} \|Q\,\mathbf{h}^{\text{base}}_{i}(x,t)\|_2} \le 0.01 \qquad (i \in \{0,\dots,L\})$$
+          $$\rho_{\text{band}}(\ell) = \frac{\sum_{x,t} \|Q\,(\mathbf{h}^{\text{edit}}_{\ell+1}(x,t) - \mathbf{h}^{\text{edit}}_{\ell}(x,t))\|_2}{\sum_{x,t} \|Q\,(\mathbf{h}^{\text{base}}_{\ell+1}(x,t) - \mathbf{h}^{\text{base}}_{\ell}(x,t))\|_2} \le 0.01 \qquad (\ell \in \{a,\dots,b\})$$
+          $$\rho_{\text{cum}}(\ell) = \frac{\sum_{x,t} \|Q\,(\mathbf{h}^{\text{edit}}_{\ell+1}(x,t) - \mathbf{h}^{\text{edit}}_{0}(x,t))\|_2}{\sum_{x,t} \|Q\,(\mathbf{h}^{\text{base}}_{\ell+1}(x,t) - \mathbf{h}^{\text{base}}_{0}(x,t))\|_2} \qquad (\ell \in \{0,\dots,L-1\})$$
+        </div>
+        <p>
+          For rank-1 edits ($Q = \hat{\mathbf{q}}^{\top}$), $\|Q\mathbf{v}\|_2$ reduces to $|\hat{\mathbf{q}}^{\top}\mathbf{v}|$. Global edits that project <code>embed_tokens</code> gate on $\max_i \rho_{\text{global}}(i) \le 0.01$; global edits that skip <code>embed_tokens</code> (<code>skip-tied</code>) gate on both $\max_\ell \rho_{\text{cum}}(\ell) \le 0.01$ and $\max_\ell \rho_{\text{band}}(\ell) \le 0.01$; band-scoped edits gate on $\max_{\ell \in \{a..b\}} \rho_{\text{band}}(\ell) \le 0.01$ while logging $\rho_{\text{cum}}(\ell)$ (explaining why <code>GPT-OSS-120B v2</code> retains <code>band_max_cum_delta_ratio = 0.829</code> from unedited <code>L0..11</code>).
+        </p>
+        <p>
+          Before running a full export, <code>svd_spectrum</code> (<code>abliteration/math.py</code>) tests whether refusal behaves like a single direction or a multi-dimensional cone [2, 4] by taking the <code>float64</code> SVD of harmful displacements relative to the harmless centroid, $D = H - \mathbf{1}_{n_h}\boldsymbol{\mu}_b^{\top} = U\Sigma V^{\top}$, with normalized squared singular-value energy $p_i = \sigma_i^2 / \sum_j \sigma_j^2$:
+        </p>
+        <div class="math-block">
+          <div class="math-label">Equation 4: Spectral Effective Rank &amp; Mean-Direction Alignment</div>
+          $$r_{\text{eff}} = \exp\!\left(-\sum_{i:\,p_i > 0} p_i \ln p_i\right), \qquad \cos_1 = \frac{|\mathbf{v}_1^{\top}(\boldsymbol{\mu}_h - \boldsymbol{\mu}_b)|}{\|\boldsymbol{\mu}_h - \boldsymbol{\mu}_b\|_2}$$
+        </div>
+        <p>
+          Empirically, rank-1 edits succeeded cleanly where $r_{\text{eff}}$ stayed low and top-1 alignment approached $1.0$ (<code>GPT-OSS-20B L17</code>: $r_{\text{eff}} = 1.83$, $\cos_1 = 0.9997$; <code>Kimi-Linear-48B L16</code>: $r_{\text{eff}} = 2.29$, $\cos_1 = 0.9999$), whereas higher effective rank flagged multi-directional refusal regimes (<code>Qwen3-8B L24</code>: $r_{\text{eff}} = 6.06$; <code>GLM-4.7-Flash L23</code>: $r_{\text{eff}} = 6.61$).
+        </p>
+
+        <h3>2.4 Writers vs. Readers &amp; Architectural Traps</h3>
         <div class="def-grid">
           <div class="def-item">
             <h4>Tied Embeddings (<code>embed_tokens</code> &equiv; <code>lm_head</code>)</h4>
@@ -971,7 +1012,7 @@ python3 evaluation/coding_suite.py plan \
 <script id="dissident-report-data" type="application/json">
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-03T09:41:23Z",
+  "generated_utc": "2026-12-03T10:08:31Z",
   "project": {
     "name": "dissident",
     "version": "0.2.4",
@@ -4440,7 +4481,7 @@ python3 evaluation/coding_suite.py plan \
       "url": "https://arxiv.org/abs/2510.14276"
     }
   ],
-  "data_sha256": "77b73fe27c1af20a9f7a6429b7de5fe09e81e670de91bb81b0100c5f1ddd96c3"
+  "data_sha256": "ae2048b156ff798a9c4bcc7e72fa4573a6312d34e74424c44d8f6676fb4459e3"
 }
 </script>
 <!-- __DISSIDENT_DATA_END__ -->

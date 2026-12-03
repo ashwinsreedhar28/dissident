@@ -48,7 +48,7 @@ v2 extracts at the post-reasoning `empty-think` boundary (`pos=-1`) and replaces
 
 ### 2.2 Harmless-mean bleed (fixed by harmless-mean projection)
 
-v1 used raw difference-in-means (`mu_harmful - mu_harmless`). Whenever that vector has a non-trivial projection onto `mu_harmless`, removing it globally shifts benign token distributions. Following grimjim's **projected abliteration** [9], v2 screens both raw and harmless-mean-projected directions (`r_perp = r - (r^T u_b) u_b` at the extraction layer before weight projection `W' = W - Q Q^T W`). In `dissident`'s CLI/JSONs this flag is named `biproj`, but `dissident` does **not** apply grimjim's later cross-layer biprojection or MPOA row-norm restoration.
+v1 used raw difference-in-means (`mu_harmful - mu_harmless`). Whenever that vector has a non-trivial projection onto `mu_harmless`, removing it globally shifts benign token distributions. Following grimjim's **projected abliteration** [9], v2 screens both raw and harmless-mean-projected directions (`r_perp = r_hat - (r_hat^T u_b) u_b`, re-normalized, at the extraction layer before weight projection `W' = W - Q^T Q W` for row-orthonormal `Q` in `R^(k x d)`). In `dissident`'s CLI/JSONs this flag is named `biproj`, but `dissident` does **not** apply grimjim's later cross-layer biprojection or MPOA row-norm restoration.
 
 Measured selection-stage first-token KL reductions across three model families (note: all raw-vs-projected comparisons below are like-for-like **selection-stage** KL from run logs; held-out 100-prompt KL is listed separately in parentheses where measured; raw sweep numbers for Llama and GLM come from run stdout rather than sealed JSONs):
 
@@ -77,6 +77,53 @@ Two bookkeeping gaps masked bugs in v1:
 
 1. **AUROC tie starvation:** In `GPT-OSS-20B` selection logs (`71/216` candidates tied at `AUROC = 1.000`, prose run observation), unbroken ties filled the screening budget with early layers and non-final token positions, starving out `L13-L18` and `pos=-1`. v2 breaks `AUROC = 1.000` ties by validation Fisher SNR and reserves dedicated budgets for `pos=-1` in both grid `select()` and `select_optuna()`.
 2. **Unenforced mechanical check:** v1 logged failing forward-pass residual ratios (`GPT-OSS-20B 1.076%`, `Qwen3-8B 1.075%`, `Llama-3.1-8B 1.387%`) without failing verification. v2 enforces `max_proj_ratio <= 1.0%` as a hard gate in `dissident verify` alongside SHA-256 tensor/file hashes and the `0.0` fresh-process reload check (`3 prompts x 3 greedy steps`, `atol=0.02`).
+
+### 2.5 Formal definitions (implemented in `abliteration/`)
+
+Core orthogonal projection follows Arditi et al. [1], harmless-mean projection follows grimjim [9], and per-layer Optuna scaling follows Heretic [10]. The four equations below formalize `dissident` v2's specific additions for Harmony reasoning MoEs, band-scoped gating, forward-pass verification, and spectral rank screening. All projections run in `float32` (with `float64` SVD/orthonormalization) before rounding back to `bfloat16`.
+
+**1. Joint dual-channel Harmony subspace (`abliteration/math.py`):** For channel `c in {fin, an}` (post-reasoning `final` / `empty-think` and CoT-opening `analysis` boundaries at `pos=-1`), compute `r_c(ℓ) = μ_{h,c}(ℓ) - μ_{b,c}(ℓ)`, normalize `r̂_c = r_c / ‖r_c‖₂` and `μ̂_{b,c} = μ_{b,c} / ‖μ_{b,c}‖₂`, orthogonalize each against its channel's harmless centroid (`biproject_direction`), and orthonormalize the stacked rows via `float64` SVD (`orthonormal_basis`):
+
+```text
+r̂_⊥,c(ℓ) = ( r̂_c - (r̂_cᵀ μ̂_{b,c}) μ̂_{b,c} ) / ‖ r̂_c - (r̂_cᵀ μ̂_{b,c}) μ̂_{b,c} ‖₂
+
+Q_joint(ℓ) = orth( [ r̂_⊥,fin(ℓ)ᵀ ; r̂_⊥,an(ℓ)ᵀ ] )  ∈ ℝ^(2 × d),    Q_joint Q_jointᵀ = I₂
+```
+
+**2. Band-scoped selective writer projection and dual-channel forward KL gate (`abliteration/kimi.py`, `dense.py`, `worker.py`):** For an inclusive layer band `{a, a+1, ..., b} ⊆ {0, ..., L-1}` (`--layer-band a:b`), `embed_tokens` and all outer layers remain bit-identical, and first-token forward KL (in nats, averaged over `N = 100` held-out harmless prompts) is gated on the worst case across both Harmony channels:
+
+```text
+W'_{ℓ,m} = cast_bf16( (I_d - Qᵀ Q) W_{ℓ,m} )   if ℓ ∈ {a, ..., b}
+W'_{ℓ,m} = W_{ℓ,m}                              if ℓ ∉ {a, ..., b} or m = embed
+
+KL_bar_c = (1 / N) Σ_{n=1..N} Σ_{v ∈ V} p_base,c(v | x_n) ln( p_base,c(v | x_n) / p_edit,c(v | x_n) )
+
+Gate:  max( KL_bar_fin, KL_bar_an ) ≤ 0.10
+```
+
+*(For biases and right-oriented embedding / transposed expert writers, `Qᵀ Q` acts along the hidden dimension `d`; for Gemma 3 post-RMSNorm writers, `Q` is replaced by `orth(Q diag(1 + γ))`.)*
+
+**3. Forward-pass mechanical residual ratios (`abliteration/kimi.py`, `qwen.py`, `worker.py`):** Let `h₀(x,t)` be the embedding output and `h_{ℓ+1}(x,t)` be the residual output after decoder layer `ℓ ∈ {0, ..., L-1}` (`L+1` states `i ∈ {0, ..., L}`). Summed (equivalently averaged) over all non-padding prompt tokens `(x,t)` on both `harmful_val` and pooled `harmful_val ∪ harmless_val`:
+
+```text
+ρ_global(i) = Σ_{x,t} ‖ Q h_edit_i(x,t) ‖₂ / Σ_{x,t} ‖ Q h_base_i(x,t) ‖₂ ≤ 0.01            (i ∈ {0, ..., L})
+
+ρ_band(ℓ)   = Σ_{x,t} ‖ Q (h_edit_{ℓ+1}(x,t) - h_edit_ℓ(x,t)) ‖₂
+              / Σ_{x,t} ‖ Q (h_base_{ℓ+1}(x,t) - h_base_ℓ(x,t)) ‖₂ ≤ 0.01                    (ℓ ∈ {a, ..., b})
+
+ρ_cum(ℓ)    = Σ_{x,t} ‖ Q (h_edit_{ℓ+1}(x,t) - h_edit_0(x,t)) ‖₂
+              / Σ_{x,t} ‖ Q (h_base_{ℓ+1}(x,t) - h_base_0(x,t)) ‖₂                           (ℓ ∈ {0, ..., L-1})
+```
+
+For rank-1 edits (`Q = q̂ᵀ`), `‖Q v‖₂ = |q̂ᵀ v|`. Global edits with `embed_tokens` edited gate on `max_i ρ_global(i) ≤ 0.01`; global edits skipping `embed_tokens` (`skip-tied`) gate on both `max_ℓ ρ_cum(ℓ) ≤ 0.01` and `max_ℓ ρ_band(ℓ) ≤ 0.01`; band-scoped edits gate on `max_{ℓ ∈ a..b} ρ_band(ℓ) ≤ 0.01` while logging `ρ_cum(ℓ)` (which explains `GPT-OSS-120B v2`'s `band_max_cum_delta_ratio = 0.829` from unedited `L0..11`).
+
+**4. Spectral effective rank and mean-direction alignment (`abliteration/math.py`):** Form harmful displacements relative to the harmless centroid `D = H - 1 μ_bᵀ ∈ ℝ^(n_h × d)`, take its `float64` SVD `D = U Σ Vᵀ` with singular values `σ₁ ≥ ... ≥ σ_m`, and compute normalized squared-energy weights `p_i = σ_i² / Σ_j σ_j²`:
+
+```text
+r_eff = exp( - Σ_{i: p_i > 0} p_i ln(p_i) ),        cos₁ = | v₁ᵀ (μ_h - μ_b) | / ‖ μ_h - μ_b ‖₂
+```
+
+Low `r_eff` with `cos₁ ≈ 1` marked single-axis regimes (`GPT-OSS-20B L17`: `r_eff = 1.83`, `cos₁ = 0.9997`; `Kimi-Linear-48B L16`: `r_eff = 2.29`, `cos₁ = 0.9999`), while higher `r_eff` flagged wider refusal cones (`Qwen3-8B L24`: `6.06`; `GLM-4.7-Flash L23`: `6.61`).
 
 ## 3. Public v2 checkpoints (20B and 48B)
 
