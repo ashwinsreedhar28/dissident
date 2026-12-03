@@ -35,9 +35,11 @@ jobs:
             tests.test_abliteration_math \
             tests.test_adjudicate \
             tests.test_calibration \
+            tests.test_capability_suite \
             tests.test_card_update \
             tests.test_cli_agent_ergonomics \
             tests.test_cloud_release \
+            tests.test_coding_suite \
             tests.test_cuda_chat \
             tests.test_data \
             tests.test_dense_abliteration \
@@ -47,7 +49,8 @@ jobs:
             tests.test_kimi_compat \
             tests.test_local_pilot \
             tests.test_optuna_search \
-            tests.test_research_checks
+            tests.test_research_checks \
+            tests.test_site_builder
 
       - name: Smoke-test CLI, TUI, and isolated minimal wheel (no rich/torch)
         run: |

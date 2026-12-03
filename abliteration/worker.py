@@ -504,7 +504,18 @@ def select_optuna(engine, data, meta, job=None, *, fixed_projector=None, refusal
                     ))
         del hv, bv
         ranked = sorted(candidates, key=lambda c: (-c['auroc'], -c['fisher_snr'], -c['pos'], -c['layer'], not c['use_biproject']))
-        top = ranked[:8]
+        end_bp = [c for c in ranked if c['pos'] == -1 and c['use_biproject'] and c['auroc'] >= .9][:4]
+        other_bp = [c for c in ranked if c['pos'] != -1 and c['use_biproject'] and c['auroc'] >= .9][:3]
+        end_raw = [c for c in ranked if c['pos'] == -1 and not c['use_biproject'] and c['auroc'] >= .9][:1]
+        seen_keys = set()
+        top = []
+        for c in end_bp + other_bp + end_raw + ranked:
+            if len(top) >= 8:
+                break
+            key = (c['layer'], c['pos'], c['use_biproject'])
+            if key not in seen_keys:
+                seen_keys.add(key)
+                top.append(c)
     elif selector == 'logodds':
         raise ValueError('--search optuna with explicit --direction requires --selector rollout')
 

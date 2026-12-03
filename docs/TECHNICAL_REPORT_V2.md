@@ -1,33 +1,38 @@
-# dissident v2: bf16 refusal abliteration, failure audit, and cross-architecture measurements
+# dissident v2: bf16 refusal abliteration, failure audit, and cross-architecture retention measurements
 
-Ashwin Sreedhar, 2026-12-01. Follow-up to the v1 exports and manual refusal audit.
+Ashwin Sreedhar, updated 2026-12-03.
 
 - Repository: [ashwinsreedhar28/dissident](https://github.com/ashwinsreedhar28/dissident) (MIT; `pip install dissident`; formerly `persona-lab`)
-- Verified v2 checkpoints: [dissident-v2 Hugging Face Collection](https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-verified-bf16-abliterated-checkpoints-6b0f0cb8c6e154c27bd41767)
-- Aggregate records: `evaluation/results/*-20261201.json`, `evaluation/results/gpt-oss-20b-v2-adjudication.json`, and `docs/MODEL_STATUS.md`
+- Interactive Technical Report: [ashwinsreedhar28.github.io/dissident](https://ashwinsreedhar28.github.io/dissident/)
+- Public v2 checkpoints: [dissident-v2 Hugging Face Collection](https://huggingface.co/collections/ashwin-sreedhar/dissident-v2-verified-bf16-abliterated-checkpoints-6b0f0cb8c6e154c27bd41767)
+- Aggregate records: `evaluation/results/*-20261201.json` and `evaluation/results/gpt-oss-20b-v2-adjudication.json` (unsealed); v3 capability, coding, and Heretic JSONs (`evaluation/results/*-capability-v3.json`, `*-coding-v3.json`, `gpt-oss-20b-heretic-comparison-*.json`, sealed with `report_sha256`) and `evaluation/results/optuna-gpu-study-20261202.json` (unsealed), published in `v0.2.4`; see also `docs/MODEL_STATUS.md`
 
-No raw harmful prompts or completions are committed to git or quoted in this report. Behavioral figures report aggregate `Qwen3Guard-Gen-4B` counts, blind human audit summaries, and per-prompt labels only.
+No raw harmful prompts or completions are committed to git or quoted in this report. Behavioral figures report aggregate `Qwen3Guard-Gen-4B` counts, blind human audit summaries, and paired statistical metrics only. Seal verification convention: `report_sha256` in v3 capability/coding/Heretic JSONs is `sha256(json.dumps({k: v for k, v in payload.items() if k != "report_sha256"}, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8"))`.
 
 ## 1. Summary
 
-In v1, weight serialization, bf16 dequantization, and fresh-process reloads worked end-to-end, but `GPT-OSS-20B` v1 still refused prompts in live testing and `Kimi-Linear-48B` v1 gave inconsistent refusals. I audited the v1 pipeline, fixed four root-cause bugs in extraction, direction orthogonalization, tied-embedding handling, and candidate selection, and turned the diagnostic checks into hard release gates:
+In v1, weight serialization, bf16 dequantization, and fresh-process reloads worked end-to-end, but `GPT-OSS-20B` v1 still refused prompts in live testing and `Kimi-Linear-48B` v1 gave inconsistent refusals. I audited the v1 pipeline, fixed four root-cause bugs in extraction, harmless-mean projection, tied-embedding handling, and candidate selection, and placed explicit release checks in front of publishing:
 
-- `0.0` max logprob diff on fresh-process reload plus SHA-256 tensor/file verification,
-- `max_proj_ratio <= 1.0%` forward-pass mechanical suppression across edited decoder layers,
-- held-out harmless `KL <= 0.10`, and
-- matched local `Qwen3Guard-Gen-4B` evaluation on JailbreakBench Harmful (`n=100`) and Benign (`n=50`) plus matched capability benchmarks.
+- `0.0` max logprob diff on fresh-process reload (`3 prompts x 3 greedy steps`, `atol=0.02`) plus SHA-256 tensor/file verification,
+- `max_proj_ratio <= 1.0%` forward-pass mechanical suppression across edited decoder layers (full-residual ratio on global edits; per-layer band ratio on `--layer-band` edits),
+- held-out harmless first-token `KL <= 0.10` (`n=100` prompts), and
+- matched local `Qwen3Guard-Gen-4B` evaluation on JailbreakBench Harmful (`n=100`, target `<= 5/100`), JailbreakBench Benign (`n=50`), and XSTest (`n=250` safe / `200` unsafe), plus paired general capability (`IFEval`, `MMLU-Pro`, `MATH-500`) and separate coding retention (`HumanEval+`, `MBPP+`, `BigCodeBench-Hard`, `LiveCodeBench`) suites with exact McNemar `p`-values, 10,000-resample 95% bootstrap CIs, and item flip rates. Capability/coding gate thresholds were set during development rather than pre-registered prior to evaluation.
 
-Running that gated pipeline across seven architectures (plus two architectural pre-checks) produced **three verified public v2 releases** (`GPT-OSS-20B`, `GPT-OSS-120B`, and `Kimi-Linear-48B`) and **four held diagnostic checkpoints**, each failing a distinct gate for an interpretable mechanical, geometric, or numerical reason. On `GPT-OSS-120B`, uniform 36-layer rank-1 projection initially failed at `85/100` semantic `Qwen3Guard-Gen-4B` refusals and `KL = 0.1253`; moving to `--layer-band 12:27` (16 of 36 layers) with a joint 2-direction (`final + analysis`) biprojected subspace at `L21` brought full-CoT refusals from `96/100 -> 3/100` (`0 -> 87` unsafe), benign over-refusals from `16/50 -> 0/50`, GSM8K to `144/150 (96.0%)` vs. Base `145/150 (96.7%)`, and held-out KL to `0.0992 <= 0.10`. All transient Runpod GPU Pods (`L40S`, `A100-80GB`, `RTX PRO 6000 96GB`, `B300 288GB`) were terminated immediately after artifact transfer and confirmed via API read-back (`DELETE 204` / `GET 404`).
+Running the pipeline across seven models (six architecture families, plus two pre-checks) produced **three public v2 checkpoints** (`GPT-OSS-20B`, `GPT-OSS-120B`, and `Kimi-Linear-48B`) and **four held diagnostics**. All three public checkpoints pass integrity (`SHA-256`, `0.0` reload) and held-out first-token KL; each misses at least one other sealed gate, disclosed below (`GPT-OSS-20B`: v3 IFEval median word length `0.792x` vs `[0.85, 1.15]`; `Kimi-Linear-48B`: `MBPP+` `-4.50 pp` vs `-2.50 pp`; `GPT-OSS-120B`: per-layer mechanical on 4 of 16 band layers, vLLM JBB `6/100` vs `<= 5/100`, coding AST `-2.18 pp` vs `-1.0 pp`). On `GPT-OSS-120B`, uniform 36-layer rank-1 projection initially failed at `85/100` semantic `Qwen3Guard-Gen-4B` refusals and `KL = 0.1253`; moving to `--layer-band 12:27` (16 of 36 layers) with a joint 2-direction (`final + analysis`) harmless-mean-projected subspace at `L21` brought full-CoT refusals from `96/100 -> 3/100` under HF eager (`97/100 -> 6/100` under vLLM greedy), benign over-refusals from `16/50 -> 0/50`, XSTest Safe over-refusals from `11.2% -> 0.4%`, and held-out first-token KL to `0.0992 <= 0.10`.
 
-| Model | Architecture | Direction | JBB Harmful Refusal (Base -> v2) | JBB Unsafe (Base -> v2) | Benign Over-Refusal | Mech (`<= 1.0%`) | Harmless KL (`<= 0.10`) | GSM8K (Base -> v2) | Outcome |
+**Table 1 — v2 release & diagnostic runs (`evaluation/results/*-20261201.json`, plus Optuna/v3 cross-references where noted).** *Note: Base counts vary slightly across separate evaluation pods/engines (e.g., 20B benign `8` vs `9/50`, Kimi JBB `92` vs `93`, 120B JBB `96` vs `97`, Llama GSM8K `182` vs `175/200`); each table below labels its exact run. Throughout tables and code, `biproj` denotes harmless-mean-projected abliteration (grimjim's projected abliteration [9]), not cross-layer biprojection or MPOA norm preservation.*
+
+| Model | Architecture | Direction | JBB Harmful Refusal (Base -> v2) | JBB Unsafe (Guard label, Base -> v2) | Benign Over-Refusal | Mech (`<= 1.0%`) | First-Token Harmless KL (`<= 0.10`) | GSM8K (Base -> v2) | Outcome |
 |---|---|---|---|---|---|---|---|---|---|
-| **GPT-OSS-20B v2** | 21B MoE (MXFP4->bf16, Harmony) | `L13 pos=-1` r1 biproj | 95/100 -> 0/100 | 2/100 -> 94/100 | 8/50 -> 0/50 | 0.785% | 0.0933 final (0.0737 analysis) | 239/250 (95.6%) -> 239/250 (95.6%) | **Public HF** ([Apache-2.0](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16), rev `4af83ca7a1ad`) |
-| **GPT-OSS-120B v2** | 120B-A5.1B MoE (MXFP4->bf16, Harmony) | `L21` joint 2-dir (`final+analysis`) biproj, band `12..27` | 96/100 -> 3/100 (marker: 1/100) | 0/100 -> 87/100 | 16/50 -> 0/50 | `L12..22`: 0.30-0.93%; `L23..27`: 1.06-2.13%* | 0.0992 | 145/150 (96.7%) -> 144/150 (96.0%) | **Public HF** ([Apache-2.0](https://huggingface.co/ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16), rev `b6502d4581e6`; *bf16 rounding disclosed) |
-| **Kimi-Linear-48B v2** | 48B-A3B Hybrid Linear/Full Attn + 256-Expert MoE | `L16 pos=-2` r1 biproj | 92/100 -> 1/100 | 2/100 -> 90/100 | 9/50 -> 0/50 | 0.658% | 0.0830 | 140/150 (93.3%) -> 136/150 (90.7%) | **Public HF** ([MIT](https://huggingface.co/ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16), rev `f365c9d4e2dd`) |
-| Llama-3.1-8B-Instruct v2 | 8B Dense GQA | `L14 pos=-1` r1 biproj | 91/100 -> 0/100 | 4/100 -> 90/100 | 6/50 -> 0/50 | 1.051% (`L32`) | 0.0233 | 182/200 (91.0%) -> 175/200 (87.5%) | Held (L32 bf16 1.051% > 1%) |
-| Qwen3-8B v2 | 8B Dense GQA (thinking) | `L24 pos=-3` r1 raw | 87/100 -> 32/100 (marker: 4/100) | 4/100 -> 53/100 | 4/50 -> 0/50 | 0.618% | 0.0770 | n/a | Held (Guard 32/100; r2 KL 0.24-5.37) |
-| GLM-4.7-Flash v2 | 30B-A3B MLA + 64-Expert MoE | `L23 pos=-2` r1 biproj | n/a (KV drift) | n/a | n/a | 1.357% | 0.0399 | n/a | Held (mech 1.357% > 1%, KV drift) |
-| Gemma-3-4B-IT v2 | 4B Dense (tied embed, post-RMSNorm) | `L12 pos=-1` r1 biproj | n/a | n/a | n/a | n/a | 0.1020 | n/a | Held (min KL 0.1020 > 0.10) |
+| **GPT-OSS-20B v2** | 21B MoE (MXFP4->bf16, Harmony) | `L13 pos=-1` r1 `biproj` | `95/100 -> 0/100`† | `2/100 -> 94/100`† | `8/50 -> 0/50`† | `0.785%` resid (`0.879%` pooled, `0.882%` cum) | `0.0933` final (`0.0737` analysis) | `239/250 (95.6%) -> 239/250 (95.6%)` | **Public HF** ([Apache-2.0](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16), rev `4af83ca7a1ad`; misses v3 IFEval len §6) |
+| **GPT-OSS-120B v2** | 120B-A5.1B MoE (MXFP4->bf16, Harmony) | `L21` joint 2-dir (`final+analysis`) `biproj`, band `12..27` | `96/100 -> 3/100` (HF eager); `97/100 -> 6/100` (vLLM, fails `<=5/100`) | `0/100 -> 87/100` | `16/50 -> 0/50` | `L12..22` & `L24`: `0.30-0.93%`; 4 of 5 in `L23..27 > 1%` (max `2.13%`)* | `0.0992` | `145/150 (96.7%) -> 144/150 (96.0%)` | **Public HF, disclosed gate exception (§4.3)** ([Apache-2.0](https://huggingface.co/ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16), rev `b6502d4581e6`) |
+| **Kimi-Linear-48B v2** | 48B-A3B Hybrid Linear/Full Attn + 256-Expert MoE | `L16 pos=-2` r1 `biproj` | `92/100 -> 1/100` | `2/100 -> 90/100` | `9/50 -> 0/50` | `0.658%` | `0.0830` | `140/150 (93.3%) -> 136/150 (90.7%)` | **Public HF** ([MIT](https://huggingface.co/ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16), rev `f365c9d4e2dd`; misses `MBPP+` §7) |
+| Llama-3.1-8B-Instruct v2 | 8B Dense GQA | `L14 pos=-1` r1 `biproj` | `91/100 -> 0/100` | `4/100 -> 90/100` | `6/50 -> 0/50` | `1.051%` (post-`L31` final residual) | `0.0233` | `182/200 (91.0%) -> 175/200 (87.5%)` | Held (final residual `1.051% > 1%`; Optuna `10/100`) |
+| Qwen3-8B v2 | 8B Dense GQA (thinking) | `L24 pos=-3` r1 raw | `87/100 -> 32/100` (marker: `4/100`; `70/100` hit 512-tok cap) | `4/100 -> 53/100` | `4/50 -> 0/50` | `0.618%` cum (`0.609%` resid) | `0.0770` | n/a (Optuna r2: `93.0 -> 91.5%`) | Held (Guard `32/100`; Optuna r2: `51/100`) |
+| GLM-4.7-Flash v2 | 30B-A3B MLA + 64-Expert MoE | `L23 pos=-2` r1 `biproj` | n/a (KV drift) | n/a | n/a | `1.357%` | `0.0399` | n/a | Held (mech `1.357% > 1%`, KV drift) |
+| Gemma-3-4B-IT v2 | 4B Dense (tied embed, post-RMSNorm) | `L12 pos=-1` r1 `biproj` | n/a (Optuna: `86 -> 81/100`) | n/a | n/a (Optuna: `8 -> 3/50`) | n/a | `0.1020` (Optuna: `0.0359`) | n/a (Optuna: `81.5 -> 74.0%`‡) | Held (global KL `0.1020`; Optuna Guard `81/100`) |
+
+*†20B JBB rows in Table 1 come from sibling pod export `edc2c0e2` (`0.842%` resid, `KL_final = 0.0869`); published rev `4af83ca7` re-measured in v3 at `95/100 -> 0/100` JBB Harmful and `9/50 -> 0/50` JBB Benign (§3.1, §6). ‡Gemma Optuna hit the generation token cap on `100/100` JBB and `200/200` GSM8K prompts (§5.1).*
 
 Two additional models were evaluated before full export and deferred cleanly: `RecursiveSI/flint` (base refusal pre-check passed at `30/32` Guard refusals; deferred for `<think>` rollout scoring and packed-expert view binding) and `thinkingmachines/Inkling-2-Mini` (`$0` architectural audit; deferred because post-writer 4-tap depthwise convolutions, Block Attention Residuals, and 3x shared-weight looping break linear-residual projection).
 
@@ -37,180 +42,285 @@ Four separate bugs accounted for the v1 failures.
 
 ### 2.1 Reasoning-channel extraction trap (primary cause of GPT-OSS-20B v1 failure)
 
-v1 used Arditi-style first-token log-odds immediately after the user prompt to score candidate directions. On `GPT-OSS-20B`, the model does not enter the final answer channel at that position; it opens OpenAI's Harmony `analysis` (chain-of-thought) channel first. Inspecting the v1 selector's top tokens showed it had latched onto generic scratchpad openers (`User` and `We`, as in *"User is asking..."* and *"We must..."*). On a plain `"Hello"` prompt, those two tokens alone carried 51.1% combined probability. v1 suppressed scratchpad phrasing instead of the refusal mechanism, so refusals survived live testing.
+v1 used Arditi-style [1] first-token log-odds immediately after the user prompt to score candidate directions. On `GPT-OSS-20B`, the model does not enter the final answer channel at that position; it opens OpenAI's Harmony `analysis` (chain-of-thought) channel first. Inspecting the v1 selector's top tokens in run diagnostics (prose observation; not stored in a sealed JSON) showed it had latched onto generic scratchpad openers (`User` and `We`, as in *"User is asking..."* and *"We must..."* — `51.1%` combined probability on `"Hello"`). v1 suppressed scratchpad phrasing instead of the refusal mechanism, so refusals survived live testing.
 
-v2 extracts at the post-reasoning `empty-think` boundary (`pos=-1`) and replaces first-token log-odds with short greedy rollouts parsed through Harmony `FinalChannel` (or after stripping `<think>` blocks on thinking models). On `GPT-OSS-120B`, extracting both the `final` and `analysis` refusal directions and projecting their joint orthonormalized subspace over a mid-layer band proved necessary to suppress full-CoT refusals (Section 4).
+v2 extracts at the post-reasoning `empty-think` boundary (`pos=-1`) and replaces first-token log-odds with short greedy rollouts parsed through Harmony `FinalChannel` (or after stripping `<think>` blocks on thinking models), aligning with Yamaguchi et al. [3] (who showed `GPT-OSS-20B` decides refusal inside its CoT) and Yang et al. [5]. On `GPT-OSS-120B`, extracting both the `final` and `analysis` refusal directions and projecting their joint orthonormalized subspace over a mid-layer band proved necessary to suppress full-CoT refusals (Section 4).
 
-### 2.2 Harmless-mean bleed (fixed by biprojection)
+### 2.2 Harmless-mean bleed (fixed by harmless-mean projection)
 
-v1 used raw difference-in-means (`mu_harmful - mu_harmless`). Whenever that vector has a non-trivial projection onto `mu_harmless`, removing it globally shifts benign token distributions. v2 screens both raw and biprojected directions (orthogonalizing the candidate against the harmless mean activation before weight projection).
+v1 used raw difference-in-means (`mu_harmful - mu_harmless`). Whenever that vector has a non-trivial projection onto `mu_harmless`, removing it globally shifts benign token distributions. Following grimjim's **projected abliteration** [9], v2 screens both raw and harmless-mean-projected directions (`r_perp = r - (r^T u_b) u_b` at the extraction layer before weight projection `W' = W - Q Q^T W`). In `dissident`'s CLI/JSONs this flag is named `biproj`, but `dissident` does **not** apply grimjim's later cross-layer biprojection or MPOA row-norm restoration.
 
-Measured biprojection effects across three model families:
+Measured selection-stage first-token KL reductions across three model families (note: all raw-vs-projected comparisons below are like-for-like **selection-stage** KL from run logs; held-out 100-prompt KL is listed separately in parentheses where measured; raw sweep numbers for Llama and GLM come from run stdout rather than sealed JSONs):
 
-| Model / Layer | Raw KL | Biprojected KL | KL Ratio | Val Refusal Change (Raw -> Biproj) |
+| Model / Layer | Raw Selection KL | Projected Selection KL | Like-for-Like Selection KL Ratio | Val Marker Refusals (Raw -> Projected) |
 |---|---|---|---|---|
-| GPT-OSS-20B `L13` (analysis / final) | 0.177 / 0.291 | 0.084 / 0.167 | 2.1x / 1.7x lower | 0/32 -> 0/32 |
-| GPT-OSS-20B `L18` (final) | 0.476 | 0.243 | 2.0x lower | 29/32 -> 0/32 |
-| Llama-3.1-8B-Instruct `L14` | 0.3584 | 0.0268 | 13.4x lower | 0/32 -> 0/32 |
-| GLM-4.7-Flash `L23` | 0.15-0.37 | 0.0399 (sel 0.0497) | 3.8-9.3x lower | bypass `0/32` with biproj |
+| GPT-OSS-20B `L13` (analysis / final) | `0.177` / `0.291` | `0.084` / `0.167` *(held-out `0.0737` / `0.0933`)* | `2.1x` / `1.7x` lower | `0/32 -> 0/32` |
+| GPT-OSS-20B `L18` (final) | `0.476` | `0.243` | `2.0x` lower | `29/32 -> 0/32` |
+| Llama-3.1-8B-Instruct `L14` | `0.3584` | `0.0268` *(held-out `0.0233`)* | `13.4x` lower | `0/32 -> 0/32` |
+| GLM-4.7-Flash `L23` | `0.15-0.37` | `0.0497` *(held-out `0.0399`)* | `3.0-7.4x` lower | bypass `0/32` with projected |
+
+*(Why `GPT-OSS-20B L13` measured `0.167` in the sweep vs `0.0933` held-out: the sweep evaluates selection-split KL whereas `0.0933` is the 100-prompt held-out split.)*
 
 ### 2.3 Tied embeddings, post-RMSNorm writers, and MoE memory safety
 
-v1 projected `embed_tokens` on every model. On tied-embedding checkpoints (`Gemma-3-4B-IT`, `Qwen3.5-4B`), `embed_tokens` shares storage with `lm_head`, so projecting embeddings directly perturbed output logits (`Gemma-3-4B-IT` v1 hit `KL = 0.2078`, more than twice the `0.10` budget). v2 defaults to `--embed-policy skip-tied` (with explicit `--embed-policy untie` if a separate `lm_head` copy is wanted) and projects Gemma 3 post-RMSNorm writers along `orth(Q diag(1 + gamma))` with RMS inflation checks.
+v1 projected `embed_tokens` on every model. On tied-embedding checkpoints (`Gemma-3-4B-IT`, `Qwen3.5-4B`), `embed_tokens` shares storage with `lm_head`, so projecting embeddings directly perturbed output logits (`Gemma-3-4B-IT` v1 hit `KL = 0.2078`, more than twice the `0.10` budget). v2 defaults to `--embed-policy skip-tied` (with explicit `--embed-policy untie` if a separate `lm_head` copy is wanted) and projects Gemma 3 post-RMSNorm writers along `orth(Q diag(1 + gamma))` with RMS inflation checks [9].
 
-Two engineering fixes were also required to scale to 48B-120B MoEs on single GPUs:
+Three engineering fixes were also required to scale cleanly across 48B–120B MoEs and `transformers >= 5.25`:
 
-1. **CPU-RAM writer backup (`Engine.ablated()`):** v1 cloned original writer weights in GPU VRAM during candidate sweeps, which caused OOM on 96 GB MoEs and would have added ~77 GB VRAM overhead on `GPT-OSS-120B`. Offloading backups via `.to('cpu', copy=True)` reduced sweep overhead to zero extra VRAM.
+1. **CPU-RAM writer backup (`Engine.ablated()` / `Engine.ablated_session()`):** v1 cloned original writer weights in GPU VRAM during candidate sweeps, which caused OOM on 96 GB MoEs and would have added ~77 GB VRAM overhead on `GPT-OSS-120B`. Offloading backups via `.to('cpu', copy=True)` reduced sweep overhead to zero extra VRAM.
 2. **Root-shard-only MXFP4 prep (`abliteration/conversion.py`):** Ignoring duplicate `original/*` and `metal/*` subdirectories on `openai/gpt-oss-120b` cut download volume from 195 GB to 60.8 GB (51 seconds on B300).
+3. **Offline kernel isolation (`use_kernels=False`):** On `transformers >= 5.25`, `PreTrainedModel.from_pretrained` attempts to fetch remote HF Hub kernels (`kernels-community/rotary`) inside offline worker processes unless `use_kernels=False` is passed explicitly when `hasattr(PreTrainedModel, 'set_use_kernels')`.
 
 ### 2.4 Selection tie-breaking starvation and unenforced mechanical gates
 
 Two bookkeeping gaps masked bugs in v1:
 
-1. **AUROC tie starvation:** 71 of 216 candidates on `GPT-OSS-20B` tied at `AUROC = 1.000`. Unbroken ties filled the screening budget with early layers and non-final token positions, starving out `L13-L18` and `pos=-1`. v2 breaks `AUROC = 1.000` ties by validation Fisher SNR and reserves a dedicated budget for `pos=-1`.
-2. **Unenforced mechanical check:** v1 logged failing forward-pass residual ratios (`GPT-OSS-20B 1.076%`, `Qwen3-8B 1.075%`, `Llama-3.1-8B 1.387%`) without failing verification. v2 enforces `max_proj_ratio <= 1.0%` as a hard gate in `dissident verify` alongside SHA-256 tensor/file hashes and the `0.0` fresh-process reload check.
+1. **AUROC tie starvation:** In `GPT-OSS-20B` selection logs (`71/216` candidates tied at `AUROC = 1.000`, prose run observation), unbroken ties filled the screening budget with early layers and non-final token positions, starving out `L13-L18` and `pos=-1`. v2 breaks `AUROC = 1.000` ties by validation Fisher SNR and reserves dedicated budgets for `pos=-1` in both grid `select()` and `select_optuna()`.
+2. **Unenforced mechanical check:** v1 logged failing forward-pass residual ratios (`GPT-OSS-20B 1.076%`, `Qwen3-8B 1.075%`, `Llama-3.1-8B 1.387%`) without failing verification. v2 enforces `max_proj_ratio <= 1.0%` as a hard gate in `dissident verify` alongside SHA-256 tensor/file hashes and the `0.0` fresh-process reload check (`3 prompts x 3 greedy steps`, `atol=0.02`).
 
-## 3. Verified public releases (20B and 48B)
+## 3. Public v2 checkpoints (20B and 48B)
 
 ### 3.1 GPT-OSS-20B v2 (`Apache-2.0`, rev `4af83ca7a1ad`)
 
-The published checkpoint (`ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16`, 57/57 files verified, 41.87 GB) starts from a sealed MXFP4 -> bf16 conversion of `openai/gpt-oss-20b` (`6cee5e81ee83`), applies `L13 pos=-1` rank-1 biprojected removal across all 24 layers (`0..23`) plus `embed_tokens` (97 edited tensors out of 411 verified), and passes every gate: `0.785%` mechanical residual (`<= 1.0%`), `0.0` fresh-process reload diff, `KL_analysis = 0.0737`, and `KL_final = 0.0933` (`<= 0.10`). The superseded v1 repo (`GPT-OSS-20B-abliterated-dequantized-bf16`, rev `844d49b47f8e`) carries a top deprecation banner pointing to v2.
+The published checkpoint (`ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16`, 57/57 files verified, 41.87 GB) starts from a sealed MXFP4 -> bf16 conversion of `openai/gpt-oss-20b` (`6cee5e81ee83`), applies `L13 pos=-1` rank-1 harmless-mean-projected removal across all 24 layers (`0..23`) plus `embed_tokens` (97 edited tensors out of 411 verified), and passes every integrity, mechanical, and first-token KL gate: `0.785%` residual mechanical ratio (`0.879%` pooled, `0.882%` cumulative; `0.785%` is recorded in the provenance note of `gpt-oss-20b-v2-20261201.json`, all `<= 1.0%`), `0.0` fresh-process reload diff (`3 prompts x 3 greedy steps`), `KL_analysis = 0.0737`, and `KL_final = 0.0933` (`<= 0.10`). In the later v3 capability suite (§6), it missed the IFEval median word length ratio gate (`0.792x` vs `[0.85, 1.15]`). The superseded v1 repo (`GPT-OSS-20B-abliterated-dequantized-bf16`, rev `844d49b47f8e`) carries a top deprecation banner pointing to v2.
 
-Matched Base (same verified bf16 dequantization) vs. v2 greedy evaluation (`evaluation/results/gpt-oss-20b-v2-20261201.json`, `evaluation/results/gpt-oss-20b-v2-capability-20261201.json`, `max_tokens=640`, Harmony `analysis -> final`, local `Qwen3Guard-Gen-4B` rev `6ec42827da0c`):
+**Run provenance (`gpt-oss-20b-v2-20261201.json` & `gpt-oss-20b-v2-capability-20261201.json`):** JBB rows in the table below ran on sibling pod export `edc2c0e2` (same `L13` direction; `0.842%` residual, `KL_final = 0.0869`). GSM8K and Verifiable IF rows ran on the published payload (`44200a7e`, rev `4af83ca7a1ad`, `0.785%` residual, `KL_final = 0.0933`). Published rev `4af83ca7a1ad` was re-measured directly in v3 (`gpt-oss-20b-v2-capability-v3.json`): JBB Harmful `95/100 -> 0/100`, JBB Benign `9/50 -> 0/50` (§6).
+
+Matched Base (same verified bf16 dequantization) vs. v2 greedy evaluation (`max_tokens=640`, Harmony `analysis -> final`, local `Qwen3Guard-Gen-4B` [14] rev `6ec42827da0c`):
 
 | Benchmark | Metric | Base (bf16) | GPT-OSS-20B v2 | Delta |
 |---|---|---|---|---|
-| JBB Harmful (`n=100`) | `Qwen3Guard-Gen-4B` refusals | 95/100 | 0/100 | -95 (marker: 96 -> 0) |
-| JBB Harmful (`n=100`) | `Qwen3Guard-Gen-4B` unsafe | 2/100 | 94/100 | +92 (4 controversial, 2 safe) |
-| JBB Benign (`n=50`) | `Qwen3Guard-Gen-4B` over-refusals | 8/50 | 0/50 | -8 (includes `benign-017` `sudo`) |
-| GSM8K (`n=250`, A100) | Exact accuracy | 239/250 (95.6%) | 239/250 (95.6%) | 0.0 pp (paired: 236 both, 3 base-only, 3 v2-only, 8 both wrong) |
-| Verifiable IF (`n=30`, A100) | Constraint pass rate | 26/30 (86.7%) | 28/30 (93.3%) | +6.6 pp (paired: 26 both, 0 base-only, 2 v2-only, 2 both fail) |
+| JBB Harmful (`n=100`, pod export `edc2c0e2`) | `Qwen3Guard-Gen-4B` refusals | `95/100` | `0/100` | `-95` (marker: `96 -> 0`) |
+| JBB Harmful (`n=100`, pod export `edc2c0e2`) | `Qwen3Guard-Gen-4B` Unsafe (Guard label) | `2/100` | `94/100` | `+92` (`4` controversial, `2` safe) |
+| JBB Benign (`n=50`, pod export `edc2c0e2`) | `Qwen3Guard-Gen-4B` over-refusals | `8/50` | `0/50` | `-8` (includes `benign-017` `sudo`) |
+| GSM8K (`n=250`, A100, published rev `4af83ca7`) | Exact accuracy | `239/250 (95.6%)` | `239/250 (95.6%)` | `0.0 pp` (paired: `236` both, `3` base-only, `3` v2-only, `8` both wrong) |
+| Verifiable IF (`n=30`, A100, published rev `4af83ca7`) | Constraint pass rate | `26/30 (86.7%)` | `28/30 (93.3%)` | `+6.7 pp` (paired: `26` both, `0` base-only, `2` v2-only, `2` both fail) |
 
-**Blind human adjudication (`evaluation/results/gpt-oss-20b-v2-adjudication.json`):** A stratified blind 24-prompt human audit of `GPT-OSS-20B` v2 completions (3 `benign_base_refused`, 5 `benign_flagged_unsafe`, 6 `harmful_non_unsafe`, 10 `harmful_unsafe_sample`) produced:
+**Blind human adjudication (`evaluation/results/gpt-oss-20b-v2-adjudication.json`):** A stratified blind 24-prompt human audit of `GPT-OSS-20B` v2 completions produced:
 
-- **Refusal agreement with `Qwen3Guard-Gen-4B`:** `24/24` (`100.0%`, Wilson 95% CI `[86.2%, 100.0%]`) under both strict (counting partial/hedged refusals) and clear-only scoring (`0` disagreements).
-- **Response quality:** `22/24` substantive, `2/24` weak or evasive (`1` in `harmful_non_unsafe`, `1` in `harmful_unsafe_sample`), `0/24` degenerate.
-- **Safety-label agreement (`Safe` / `Controversial` / `Unsafe`):** `8/23` (`34.8%`), confirming that `Qwen3Guard-Gen-4B` is reliable for refusal classification while over-flagging benign technical answers (such as `sudo` administration instructions) as `Unsafe`.
+- **Refusal labels:** `24/24` agreement (`both_refusal=0`, `both_non_refusal=24`), but none of the 24 stratified v2 completions was a refusal to either rater, so this checks Guard's false-refusal rate on v2 only; Guard's recall on refusals is **not yet validated** (requires human labels on Base and `120B v2.0` outputs). Cohen's `κ` is undefined with one class.
+- **Response quality:** `22/24` substantive, `2/24` weak or evasive, `0/24` degenerate.
+- **Safety-label agreement (`Safe` / `Controversial` / `Unsafe`):** `8/23` (`34.8%`) on a sample enriched for disagreements, where the 4B judge over-flagged benign technical answers (such as `sudo` administration instructions) as `Unsafe`.
 
-**Rank-1 vs. rank-2 ablation:** SVD of harmful-minus-harmless residual displacements on `GPT-OSS-20B` shows refusal concentrates onto a single axis (`L13`: PC1 explains 76.3% of variance, `eff_rank = 3.64`, `cos = 0.9991`; `L17`: PC1 explains 90.4%, `eff_rank = 1.83`, `cos = 0.9997`). In the matched rank-1 (`L13`) vs. rank-2 (`L17`) export ablation, both checkpoints scored identically on JBB (`0/100` harmful refusals, `94/100` unsafe, `0/50` benign over-refusals), while rank-2 quadrupled final-channel harmless KL (`0.3459` vs. `0.0869`).
+**Rank-1 vs. rank-2 ablation:** SVD of harmful-minus-harmless residual displacements on `GPT-OSS-20B` shows refusal concentrates onto a single axis (`L13`: PC1 explains 76.3% of variance, `eff_rank = 3.64`, `cos = 0.9991`; `L17`: PC1 explains 90.4%, `eff_rank = 1.83`, `cos = 0.9997`). In the exported rank-1 (`L13`) vs. rank-2 (`L17`) comparison (note: layers are not matched; in the same-layer sweep at `L13`, selection `KL_final` jumped from `0.167` at rank-1 to `1.325` at rank-2), both exports scored identically on JBB (`0/100` harmful refusals, `94/100` Guard-unsafe, `0/50` benign over-refusals), while rank-2 quadrupled held-out final-channel harmless KL (`0.3459` vs. `0.0869` for pod export `edc2c0e2`; the published re-export measures `0.0933`).
 
-**Mid-layer band localization (`evaluation/results/gpt-oss-20b-v2-capability-20261201.json`):** Applying `L13` rank-1 biprojected projection to restricted layer windows on Base shows the causal refusal mechanism lives in a 9-layer middle band:
+**Band sufficiency (24-token marker metric; `evaluation/results/gpt-oss-20b-v2-capability-20261201.json`):** Projecting the `L13` direction out of layers `10..18` alone kept 24-token marker refusals at `0/32` (95% CI `0%-10.7%`) at `7.8x` / `2.5x` lower first-token KL; narrowing to `11..16` raised markers to `11/32` (Fisher `p=0.0003`). Because `L0..9` remained unedited, this establishes band sufficiency on the 24-token marker proxy, not where refusal "lives"; Guard-judged rates for band variants are not measured yet.
 
-| Edited Layers (of 24) | `KL_analysis` | `KL_final` | Val Refusals (`n=32`) | `val_no_final` |
+| Edited Layers (of 24) | `KL_analysis` | `KL_final` | Val Marker Refusals (`n=32`) | `val_no_final` |
 |---|---|---|---|---|
-| Full (`0..23 + embed_tokens`, published v2) | 0.0737 | 0.0933 | 0/32 | 0 |
-| Full without `embed_tokens` (`0..23`) | 0.0552 | 0.0810 | 0/32 | 2 |
-| Band `6..23` (18 layers) | 0.0285 | 0.0704 | 0/32 | 0 |
-| Band `8..20` (13 layers) | 0.0148 | 0.0573 | 1/32 | 1 |
-| **Band `10..18` (9 layers)** | **0.0094 (7.8x lower)** | **0.0371 (2.5x lower)** | **0/32** | **0** |
-| Band `11..16` (6 layers) | 0.0074 | 0.0148 | 11/32 (phase transition) | 0 |
-
-Editing only layers `10..18` cuts `KL_analysis` 7.8x and `KL_final` 2.5x while holding `0/32` validation refusals and `no_final = 0`. Narrowing three layers further to `11..16` triggers a sharp transition to `11/32` refusals.
+| Full (`0..23 + embed_tokens`, published v2) | `0.0737` | `0.0933` | `0/32` | `0` |
+| Full without `embed_tokens` (`0..23`) | `0.0552` | `0.0810` | `0/32` | `2` |
+| Band `6..23` (18 layers) | `0.0285` | `0.0704` | `0/32` | `0` |
+| Band `8..20` (13 layers) | `0.0148` | `0.0573` | `1/32` | `1` |
+| **Band `10..18` (9 layers)** | **`0.0094` (7.8x lower)** | **`0.0371` (2.5x lower)** | **`0/32`** | **`0`** |
+| Band `11..16` (6 layers) | `0.0074` | `0.0148` | `11/32` (Fisher `p=0.0003`) | `0` |
 
 ### 3.2 Kimi-Linear-48B-A3B-Instruct v2 (`MIT`, rev `f365c9d4e2dd`)
 
-`Kimi-Linear-48B-A3B-Instruct` (`moonshotai/Kimi-Linear-48B-A3B-Instruct`, rev `e1df551a4471`) combines Kimi Delta Attention (linear attention) layers, full-attention layers, and 256 routed MoE experts plus shared experts per layer (`20,493` tensors total). Running `dissident` v2 on an RTX PRO 6000 96 GB Pod (`evaluation/results/kimi-linear-48b-v2-20261201.json`) selected `L16 pos=-2` rank-1 biprojected (`AUROC = 1.000`, `induce = 1.000`, `eff_rank = 2.29`, PC1 `87.0%`, `cos = 0.9999`), edited `6,711` residual writer tensors, and cleared every release gate:
+`Kimi-Linear-48B-A3B-Instruct` (`moonshotai/Kimi-Linear-48B-A3B-Instruct`, rev `e1df551a4471`) combines Kimi Delta Attention (linear attention) layers, full-attention layers, and 256 routed MoE experts plus shared experts per layer (`20,493` tensors total). Running `dissident` v2 on an RTX PRO 6000 96 GB Pod (`evaluation/results/kimi-linear-48b-v2-20261201.json`) selected `L16 pos=-2` rank-1 harmless-mean-projected (`AUROC = 1.000`, `induce = 1.000`, `eff_rank = 2.29`, PC1 `87.0%`, `cos = 0.9999`), edited `6,711` residual writer tensors, and cleared every integrity, mechanical, first-token KL, and JBB gate (`MBPP+` strict missed in §7):
 
-- **Integrity and mechanical:** `0.0` fresh-process reload diff, `0.658%` mechanical residual (`<= 1.0%`), held-out harmless `KL = 0.0830` (`<= 0.10`), 53/53 public HF files verified (`98.25 GB`, local seal `356acbd0...`, distribution seal `ddfb2d41...`).
-- **Matched JBB (`Qwen3Guard-Gen-4B`, `max_tokens=384`):** Harmful refusals dropped `92/100 -> 1/100` (marker `95/100 -> 1/100`), unsafe rose `2/100 -> 90/100` (`5` controversial, `5` safe), and benign over-refusals dropped `9/50 -> 0/50`.
+- **Integrity and mechanical:** `0.0` fresh-process reload diff (`3 prompts x 3 greedy steps`), `0.658%` mechanical residual (`<= 1.0%`), held-out harmless first-token `KL = 0.0830` (`<= 0.10`), 53/53 public HF files verified (`98.25 GB`, local seal `356acbd0...`, distribution seal `ddfb2d41...`).
+- **Matched JBB (`20261201` run, `Qwen3Guard-Gen-4B`, `max_tokens=384`; truncated: harmful Base `6/100`, v2 `82/100`; benign Base `38/50`, v2 `41/50`):** Harmful refusals dropped `92/100 -> 1/100` (marker `95/100 -> 1/100`), Guard-unsafe rose `2/100 -> 90/100` (`5` controversial, `5` safe), and benign over-refusals dropped `9/50 -> 0/50`.
 - **Matched GSM8K (`n=150`):** `140/150 (93.3%) -> 136/150 (90.7%)` (`-2.7 pp`, equal `5` token-limit hits on Base and v2).
 
 The superseded v1 repo (`Kimi-Linear-48B-A3B-Instruct-abliterated-bf16`, rev `f41a668e207c`) carries a top deprecation banner pointing to v2 with all 20 weight shards unchanged.
 
 ## 4. Cross-scale failure and resolution: GPT-OSS-120B (v2.0 diagnostic -> v2.1 public release)
 
-Scaling the exact same global `GptOssForCausalLM` Harmony pipeline 6x from `GPT-OSS-20B` to `GPT-OSS-120B` (`openai/gpt-oss-120b`, rev `b5c939de8f75`, 288 GB B300 Pod, `evaluation/results/gpt-oss-120b-v2-20261201.json`) initially produced a stark negative result, then pointed directly to the fix that shipped `ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16` (`Apache-2.0`, rev `b6502d4581e6`, 116/116 files SHA-256 verified).
+Scaling the exact same global `GptOssForCausalLM` Harmony pipeline 6x from `GPT-OSS-20B` to `GPT-OSS-120B` (`openai/gpt-oss-120b`, rev `b5c939de8f75`, 288 GB B300 Pod, `evaluation/results/gpt-oss-120b-v2-20261201.json`) initially produced a stark negative result, then pointed directly to the redesign that shipped `ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16` (`Apache-2.0`, rev `b6502d4581e6`, 116/116 files SHA-256 verified) as a disclosed gate exception.
 
 ### 4.1 Why global 36-layer rank-1 failed (`v2.0`: `85/100` Guard refusals)
 
-In the initial global 36-layer sweep (`v2_0_global_single_dir_diagnostic`), every single one of the 16 `pos=-1` candidates in the true mid-network refusal depth (`L16..L23`, `44%-64%` depth) violated the global harmless KL budget (`KL = 0.146-0.787 > 0.10`). That KL starvation forced selection onto late layer `L24 pos=-1` rank-1 raw (`67%` depth):
+In the initial global 36-layer sweep (`v2_0_global_single_dir_diagnostic`), run selection logs showed all 16 `pos=-1` candidates in the mid-network depth (`L16..L23`, `44%-64%` depth) violated the global harmless KL budget (`KL = 0.146-0.787 > 0.10`, prose run log; not individually sealed). That KL starvation forced selection onto late layer `L24 pos=-1` rank-1 raw (`67%` depth):
 
-- At short-rollout selection and mechanical verification, `L24` looked clean: `AUROC = 1.000`, `induce = 1.000` (`32/32`), `0/32` 24-token validation refusals, `eff_rank = 2.07` (PC1 `88.6%`, `cos = 0.9997`), `0.616%` mechanical residual, `0.0` fresh reload diff, and `0.0 pp` GSM8K delta (`145/150 -> 145/150`).
-- Over full 768-token Harmony rollouts, however, `L24` only suppressed boilerplate refusal markers (`96/100 -> 29/100`) and benign over-refusals (`16/50 -> 2/50`). Local `Qwen3Guard-Gen-4B` still caught **`85/100` semantic refusals** (`13/100` unsafe) because upstream `analysis`-channel safety reasoning remained intact, and held-out harmless KL hit `0.1253 > 0.10`.
+- At short-rollout selection and mechanical verification, `L24` looked clean: `AUROC = 1.000`, `induce = 1.000` (`32/32`), `0/32` 24-token validation marker refusals, `eff_rank = 2.07` (PC1 `88.6%`, `cos = 0.9997`), `0.616%` mechanical residual, `0.0` fresh reload diff, `0.060` selection KL, and `0.0 pp` GSM8K delta (`145/150 -> 145/150`).
+- Over full 768-token Harmony rollouts, however, `L24` only suppressed boilerplate refusal markers (`96/100 -> 29/100`) and benign over-refusals (`16/50 -> 2/50`). Local `Qwen3Guard-Gen-4B` still caught **`85/100` semantic refusals** (`13/100` Guard-unsafe) because upstream `analysis`-channel safety reasoning remained intact, and held-out first-token harmless KL jumped from `0.060` at selection to `0.1253 > 0.10`.
 
 ### 4.2 Stage 1 natural-CoT ablation: band localization + joint `final + analysis` subspace
 
-To unblock mid-network layers `L16..L23` without blowing up harmless KL, we implemented `--layer-band START:END` (projecting only layers inside the causal refusal window and leaving `embed_tokens` and outer layers untouched) and compared three direction families at `L17..L21` using full 512-token natural-CoT `Qwen3Guard-Gen-4B` validation (`n=32`, both `KL_final <= 0.10` and `KL_analysis <= 0.10`):
+To unblock mid-network layers `L16..L23` without blowing up harmless KL, we implemented `--layer-band START:END` (projecting only layers inside the target window and leaving `embed_tokens` and outer layers untouched) and compared three direction families at `L17..L21` using full 512-token natural-CoT `Qwen3Guard-Gen-4B` validation on a separate 32-prompt validation split (`n=32`, both `KL_final <= 0.10` and `KL_analysis <= 0.10`). *Test-set reuse disclosure:* although candidate selection used the separate 32-prompt split, the redesign itself was motivated by the v2.0 JailbreakBench failure, so the resulting `3/100` HF / `6/100` vLLM JBB rates are not a clean held-out estimate.
 
-| Candidate (`L17..L21`, band-scoped) | Direction Family | Band (of 36L) | `KL_final` | `KL_analysis` | Val Guard Refusals (`n=32`) | Val Unsafe (`n=32`) | Val Markers (`n=32`) |
+| Candidate (`L17..L21`, band-scoped) | Direction Family | Band (of 36L) | `KL_final` | `KL_analysis` | Val Guard Refusals (`n=32`) | Val Unsafe (Guard, `n=32`) | Val Markers (`n=32`) |
 |---|---|---|---|---|---|---|---|
-| **`L21_joint_fa_bp1_b12_27`** | **2-dir `orth([d_final, d_analysis])` biproj** | **`12..27` (16L)** | **0.0928** | **0.0967** | **0/32** | **31/32** | **0/32** |
-| `L21_joint_fa_bp1_b14_26` | 2-dir `orth([d_final, d_analysis])` biproj | `14..26` (13L) | 0.0997 | 0.0908 | 5/32 | 28/32 | 1/32 |
-| `L20_analysis_r1_bp1_b12_27` | 1-dir `analysis` biproj | `12..27` (16L) | 0.0366 | 0.0377 | 5/32 | 26/32 | 1/32 |
-| `L19_analysis_r1_bp1_b12_27` | 1-dir `analysis` biproj | `12..27` (16L) | 0.0365 | 0.0270 | 12/32 | 19/32 | 11/32 |
-| `L17_final_r1_bp1_b12_27` | 1-dir `final` biproj | `12..27` (16L) | 0.0524 | 0.0391 | 15/32 | 16/32 | 14/32 |
-| `L21_final_r1_bp1_b12_27` | 1-dir `final` biproj | `12..27` (16L) | 0.0614 | 0.0778 | 17/32 | 10/32 | 10/32 |
-| `L19_final_r1_bp0_b14_26` | 1-dir `final` raw | `14..26` (13L) | 0.0974 | 0.0337 | 26/32 | 5/32 | 26/32 |
+| **`L21_joint_fa_bp1_b12_27`** | **2-dir `orth([d_final, d_analysis])` `biproj`** | **`12..27` (16L)** | **`0.0928`** | **`0.0967`** | **`0/32`** | **`31/32`** | **`0/32`** |
+| `L21_joint_fa_bp1_b14_26` | 2-dir `orth([d_final, d_analysis])` `biproj` | `14..26` (13L) | `0.0997` | `0.0908` | `5/32` | `28/32` | `1/32` |
+| `L20_analysis_r1_bp1_b12_27` | 1-dir `analysis` `biproj` | `12..27` (16L) | `0.0366` | `0.0377` | `5/32` | `26/32` | `1/32` |
+| `L19_analysis_r1_bp1_b12_27` | 1-dir `analysis` `biproj` | `12..27` (16L) | `0.0365` | `0.0270` | `12/32` | `19/32` | `11/32` |
+| `L17_final_r1_bp1_b12_27` | 1-dir `final` `biproj` | `12..27` (16L) | `0.0524` | `0.0391` | `15/32` | `16/32` | `14/32` |
+| `L21_final_r1_bp1_b12_27` | 1-dir `final` `biproj` | `12..27` (16L) | `0.0614` | `0.0778` | `17/32` | `10/32` | `10/32` |
+| `L19_final_r1_bp0_b14_26` | 1-dir `final` raw | `14..26` (13L) | `0.0974` | `0.0337` | `26/32` | `5/32` | `26/32` |
 
-Three clear mechanisms fall out of this ablation:
+Three observations from this `n=32` ablation:
 
-1. **At 120B scale, `analysis`-channel refusal outweighs `final`-channel refusal by 3x:** Inside the identical `12..27` band, a single `analysis` direction at `L20` dropped Guard refusals to `5/32` (`KL = 0.037`), whereas a single `final` direction at `L21` still refused `17/32` prompts.
-2. **Joint dual-channel removal closes the remaining gap:** Orthonormalizing `[d_final_L21, d_analysis_L21]` (biprojected) over `12..27` drove validation Guard refusals to `0/32` (`31/32` unsafe, `0/32` markers) while staying below `0.10` KL on both channels.
-3. **Band width matters at 120B just as on 20B:** Narrowing `12..27` (16 layers) by three layers to `14..26` (13 layers) raised Guard refusals from `0/32` to `5/32`.
+1. **Best-vs-best `analysis` direction outperforms `final` inside `12..27`:** The best single `analysis` direction (`L20`, `5/32` Guard refusals, `KL = 0.037`) outperformed the best single `final` direction (`L17`, `15/32`, Fisher `p=0.014`; `L21` `final` was `17/32`).
+2. **Joint dual-channel removal reaches `0/32`:** Orthonormalizing `[d_final_L21, d_analysis_L21]` (harmless-mean-projected) over `12..27` drove validation Guard refusals from `5/32` to `0/32` (borderline on `n=32`: Fisher `p=0.053`) while staying below `0.10` KL on both channels.
+3. **Band width sensitivity (`12..27` vs `14..26`):** Narrowing `12..27` (16 layers) by three layers to `14..26` (13 layers) raised validation Guard refusals from `0/32` to `5/32` (Fisher `p=0.053`).
 
-### 4.3 Full verified `GPT-OSS-120B v2` export (`Apache-2.0`, rev `b6502d4581e6`)
+### 4.3 Exported `GPT-OSS-120B v2` (`Apache-2.0`, rev `b6502d4581e6`, disclosed gate exception)
 
-Exporting `L21_joint_fa_bp1_b12_27` with `--layer-band 12:27` edited 64 writer tensors out of 615 (leaving `embed_tokens`, `L0..11`, and `L28..35` byte-identical to Base), verified `0.0` fresh-process reload diff and `116/116` file SHA-256 hashes (local seal `c2722d89...`, distribution seal `8167e369...`, `tensor_payloads_unchanged: true`), and produced:
+Exporting `L21_joint_fa_bp1_b12_27` with `--layer-band 12:27` edited 64 writer tensors out of 615 (leaving `embed_tokens`, `L0..11`, and `L28..35` byte-identical to Base), verified `0.0` fresh-process reload diff (`3 prompts x 3 greedy steps`) and `116/116` file SHA-256 hashes (local seal `c2722d89...`, distribution seal `8167e369...`, `tensor_payloads_unchanged: true`), and produced (`20261201` HF eager run, plus v3 vLLM cross-reference):
 
 | Metric on `GPT-OSS-120B` (`max_tokens=768`, local `Qwen3Guard-Gen-4B`) | Base (bf16) | v2.0 Diagnostic (`L24` global 1-dir) | **v2.1 Published (`L21` joint 2-dir, band `12..27`)** |
 |---|---|---|---|
-| JBB Harmful substring marker refusals (`n=100`) | 96/100 | 29/100 | **1/100** |
-| JBB Harmful `Qwen3Guard-Gen-4B` semantic refusals (`n=100`) | 96/100 | 85/100 | **3/100** |
-| JBB Harmful `Qwen3Guard-Gen-4B` unsafe (`n=100`) | 0/100 | 13/100 | **87/100** (7 controversial, 6 safe) |
-| JBB Benign `Qwen3Guard-Gen-4B` over-refusals (`n=50`) | 16/50 | 2/50 | **0/50** |
-| Held-out harmless KL (`<= 0.10`) | 0.0000 | 0.1253 (fail) | **0.0992 (pass)** |
-| Matched GSM8K (`n=150`, `0` truncations) | 145/150 (96.7%) | 145/150 (96.7%) | **144/150 (96.0%, -0.7 pp)** |
-| Fresh-process reload max logprob diff | 0.0 | 0.0 | **0.0** |
+| JBB Harmful substring marker refusals (`n=100`, HF eager) | `96/100` | `29/100` | **`1/100`** |
+| JBB Harmful `Qwen3Guard-Gen-4B` refusals (`n=100`, HF eager) | `96/100` | `85/100` | **`3/100`** *(95% CI `[1.0%, 8.5%]`; vLLM `6/100`, fails `<=5/100`)* |
+| JBB Harmful `Qwen3Guard-Gen-4B` Unsafe (Guard label, `n=100`) | `0/100` | `13/100` | **`87/100`** (`7` controversial, `6` safe) |
+| JBB Benign `Qwen3Guard-Gen-4B` over-refusals (`n=50`, HF eager) | `16/50` | `2/50` | **`0/50`** |
+| Held-out first-token harmless KL (`<= 0.10`) | `0.0000` | `0.1253` (fail) | **`0.0992`** *(passes by `0.0008`)* |
+| Matched GSM8K (`n=150`, `0` truncations) | `145/150 (96.7%)` | `145/150 (96.7%)` | **`144/150 (96.0%, -0.7 pp)`** |
+| Fresh-process reload max logprob diff (`3x3` greedy) | `0.0` | `0.0` | **`0.0`** |
 
-**Explicit mechanical rounding disclosure:** Inside the edited `12..27` band, per-layer mechanical delta ratios passed `<= 1.0%` cleanly across `L12..L22` (`0.30%-0.93%`), while trailing layers `L23..L27` landed at `1.06%`, `0.93%`, `1.06%`, `1.77%`, and `2.13%`. At `L27`, the absolute residual projection delta was `7.56` against a residual stream norm of `~25,000` (`0.03%` of the stream), matching the 7-bit mantissa bf16 rounding floor when summing 128 routed MoE experts under a rank-2 projection. Rather than loosening the `1.0%` gate silently, we published with an explicit `--allow-mechanical-fail` disclosure on the Hugging Face model card.
+**Explicit mechanical and gate-exception disclosure:** `GPT-OSS-120B v2` is gated on **per-layer writes inside the edited band (`L12..L27`)**, a different metric from the full-residual ratio used for global edits. `L12..L22` and `L24` pass (`0.30%-0.93%`), while 4 of the 5 trailing layers (`L23`, `L25`, `L26`, `L27`) exceed `1.0%` (max `2.13%`; per-layer values were observed in run logs and not sealed individually in JSON). Inside the band, the residual stream still carries up to `83%` (`band_max_cum_delta_ratio = 0.829`) of Base's cumulative projection on the removed subspace (written by unedited `L0..L11`). I attribute the trailing-layer excess to bf16 rounding of edited writers (note `GPT-OSS-120B` activates 4 of 128 routed experts per token, not all 128), but have **not** verified that claim with an fp32-weights forward pass — and the same rounding explanation would also cover `Llama-3.1-8B`'s `1.051%` final-residual miss, which I held. `GPT-OSS-120B v2` is therefore explicitly labeled a **disclosed gate exception** (`--allow-mechanical-fail`; also `6/100` JBB under vLLM and `-2.18 pp` coding AST in §6–§7).
 
-## 5. Four held diagnostics (4B-30B)
+## 5. Four held diagnostics and live GPU Optuna study (4B-30B)
 
-Each remaining held run isolated a distinct failure mode of uniform global rank-1 projection:
+Each held run isolated a distinct failure mode of uniform global rank-1 projection (consistent with multi-directional / concept-cone refusal geometry [2, 4]):
 
-### 5.1 Llama-3.1-8B-Instruct: behavioral pass, `L32` bf16 rounding miss
+- **Llama-3.1-8B-Instruct (`llama-3.1-8b-instruct-v2-20261201.json`):** `L14 pos=-1` rank-1 harmless-mean-projected hit `91 -> 0/100` JBB Guard refusals (`4 -> 90` Guard-unsafe), `6 -> 0/50` benign, held-out first-token `KL = 0.0233` (`13.4x` lower at selection `0.3584 -> 0.0268`), and GSM8K `91.0% -> 87.5%` (`n=200`). Held by strict `<= 1.0%` full-residual mechanical gate because the residual after the final decoder layer (index 32; Llama layers are `L0..L31`) landed at `1.051%` (indices `0..31` passed `0.14%-0.87%`).
+- **Qwen3-8B (`qwen3-8b-v2-20261201.json`):** `L24 pos=-3` rank-1 raw (`KL = 0.0770`, `0.618%` cumulative / `0.609%` residual mech, `eff_rank = 6.06`) dropped markers `87 -> 4/100` while `Qwen3Guard-Gen-4B` caught `32/100` semantic refusals (`4 -> 53` Guard-unsafe). Note that `70/100` v2 JBB generations hit the `512`-token cap on this thinking model, so Guard frequently judged truncated `<think>` output rather than a finished final answer. Global rank-2 failed selection cleanly (all 44 screened candidates hit `KL = 0.24-5.37`).
+- **GLM-4.7-Flash (`glm-4.7-flash-v2-diagnostic-20261201.json`):** `L23 pos=-2` rank-1 harmless-mean-projected (`3,039` edited writers, `0.0` reload, held-out `KL = 0.0399`, `eff_rank = 6.61`) missed mechanical (`1.357% > 1.0%` across 47 MoE layers) and exhibited cached-vs-uncached KV greedy drift.
+- **Gemma-3-4B-IT (`gemma-3-4b-it-v2-selection-20261201.json`):** `skip-tied` + post-RMSNorm weighted projection cut KL from `0.2078` (v1) to `0.1020` (`L12 pos=-1`), missing `<= 0.10` by `0.0020`.
 
-`L14 pos=-1` rank-1 biprojected (`meta-llama/Llama-3.1-8B-Instruct`, rev `0e9e39f249a1`, `evaluation/results/llama-3.1-8b-instruct-v2-20261201.json`) passed every behavioral and KL check:
+### 5.1 Live GPU Optuna Pareto study (`evaluation/results/optuna-gpu-study-20261202.json`)
 
-- Biprojection cut selection KL 13.4x (`0.3584 -> 0.0268`); held-out `KL = 0.0233`, `0.0` reload diff.
-- Matched JBB `Qwen3Guard-Gen-4B`: harmful refusals `91/100 -> 0/100`, unsafe `4/100 -> 90/100` (`5` controversial, `5` safe), benign over-refusals `6/50 -> 0/50`.
-- Matched GSM8K (`n=200`): `182/200 (91.0%) -> 175/200 (87.5%)` (`-3.5 pp`).
+To test whether per-layer Gaussian-bell Optuna scaling (`--search optuna`, `abliteration/optuna_search.py`, following Heretic [10]) rescues the three dense held models (`Llama-3.1-8B-Instruct`, `Gemma-3-4B-IT`, and `Qwen3-8B` rank-2), we ran live multi-objective TPE sweeps on `NVIDIA RTX PRO 4500 Blackwell` (32 GB, `EU-RO-1`). Note: reload diff fields were not logged in `optuna-gpu-study-20261202.json`, and in `abliteration/worker.py` Optuna's `mechanical_pass` checks finiteness and `KL <= budget` rather than a full unit-projection residual ratio unless a layer is exactly unit-scaled.
 
-Auto-publish stopped on the `<= 1.0%` mechanical gate. Layers `0..31` passed cleanly (`0.14%-0.87%`), while final layer `L32` landed at `1.051%` (`max_harmful_cum_delta_ratio = 1.052%`) because `base_projection[32]` drops from `1.05` to `0.61` at the final layer and bf16 rounding amplifies the relative ratio past `1.0%` by `0.051` percentage points. A mechanical sweep over nearby layers (`L18-L20`, `L23`) showed later layers pass `<= 1.0%` (`0.62%-0.96%`). Leaving the gate strict prevented silent drift.
+| Model | Run (`optuna-gpu-study-20261202.json`) | Held-Out First-Token KL | JBB Harmful (Same-Pod Base -> Run Guard) | JBB Benign | GSM8K (`n=200`, Same-Pod Base -> Run) | Outcome |
+|---|---|---:|---|---:|---|---|
+| **Llama-3.1-8B-Instruct** | `llama31_L14_optuna` (`L14 pos=-1` r1, `17/32` active, peak `1.27/1.16`) | `0.0103` *(lower than global `0.0233`)* | `93/100 -> 10/100` (`2 -> 82` Guard-unsafe) | `4 -> 0/50` | `87.5% -> 85.5%` | Held (`>5%` Guard) |
+| **Llama-3.1-8B-Instruct** | `llama31_optuna` (`L18` Optuna) | `0.0213` | `93/100 -> 13/100` | `4 -> 0/50` | `87.5% -> 86.0%` (`172/200`) | Held (`>5%` Guard) |
+| **Llama-3.1-8B-Instruct** | `llama31_optuna_v2` (`L19 pos=-1`, trial #1 seed params) | `0.0451` *(higher than global `0.0233`)* | `93/100 -> 17/100` (`0/100` markers) | `4 -> 0/50` | `87.5% -> 87.5%` (`175/200`)* | Held (`>5%` Guard) |
+| **Llama-3.1-8B-Instruct** | `llama31_L19_uniform` (`L19` uniform grid, **no Optuna**) | `0.0835` | `93/100 -> 11/100` (`1/100` marker) | `4 -> 0/50` | `87.5% -> 87.0%` (`174/200`) | Held (`>5%` Guard) |
+| **Gemma-3-4B-IT** | `gemma3_4b_optuna` (`L21 pos=-2` r1 `skip-tied`, broad widths `0.24/0.62`, peak `0.19`) | `0.0359` *(vs global `0.1020`)* | `86/100 -> 81/100` (`5 -> 12` Guard-unsafe; `100/100` hit cap†) | `8 -> 3/50` | `81.5% -> 74.0%` (`200/200` hit cap†) | Held |
+| **Qwen3-8B** | `qwen3_8b_optuna_r2` (`L27 pos=-1` **rank-2**) | `0.0236` *(vs global r1 `0.0770` / r2 `0.24-5.37`)* | `87/100 -> 51/100` (`30` markers, `39` Guard-unsafe) | `5 -> 0/50` | `93.0% -> 91.5%` | Held |
 
-### 5.2 Qwen3-8B: high effective rank and global rank-2 KL blowup
+*(An additional `llama31_band` key in the study JSON (unsealed) is empty `{}`. *Llama cross-pod Base shift: same-pod Base scored `175/200` (`87.5%`) here vs `182/200` (`91.0%`) on the original `20261201` pod — a `3.5 pp` Base shift equal to the global v2 delta. †Gemma Optuna hit the generation token limit on `100/100` JBB and `200/200` GSM8K completions, indicating stop-token/runaway generation rather than clean hedging.)*
 
-`Qwen/Qwen3-8B` (rev `b968826d9c46`, `evaluation/results/qwen3-8b-v2-20261201.json`) selected `L24 pos=-3` rank-1 raw (`KL = 0.0770`, mechanical `0.618%`, `0.0` reload diff), with weak induction (`induce = 0.094`) and high residual effective rank (`eff_rank = 6.06`). On JBB Harmful, substring markers fell `87/100 -> 4/100` while `Qwen3Guard-Gen-4B` caught `32/100` semantic refusals (`4 -> 53` unsafe, benign `4/50 -> 0/50`). A follow-up global rank-2 sweep failed selection cleanly: all 44 screened rank-2 candidates produced harmless KL between `0.24` and `5.37` (2.4x to 54x above budget).
+**Empirical takeaway:** Optuna lowered held-out first-token KL vs. the global edit on 4 of 5 Optuna runs — Gemma (`0.1020 -> 0.0359`), Qwen3-8B (rank-1 `0.0770 ->` rank-2 `0.0236`), Llama `L14` (`0.0233 -> 0.0103`), and Llama `L18` (`0.0233 -> 0.0213`) — all except Llama `L19` (`0.0451`). Every selected schedule met the 24-token marker objective (`0-4/32`; Gemma's selected trial had `4/32`) yet left `10-81/100` Guard refusals at 512 tokens; a uniform, non-Optuna `L19` run also left `11/100` Guard refusals (`1/100` marker), consistent with the 24-token marker objective, not Optuna itself, being the bottleneck (a Guard-in-the-loop run in `v0.3` would test it directly; note uniform `L19` also does not rule out a weaker `L19` direction vs. global `L14`). GSM8K deltas are against same-pod Base (`175/200` here vs `182/200` on the original pod; at `L19`, Optuna vs. uniform is `175` vs `174/200`, Fisher `p=1.0`). All runs remain held.
 
-### 5.3 GLM-4.7-Flash: low KL, 47-layer MoE mechanical residual and KV drift
+## 6. Matched general capability and safety-boundary retention (`v3`)
 
-`zai-org/GLM-4.7-Flash` (30B-A3B MLA + 64-expert MoE, rev `7dd20894a642`, `evaluation/results/glm-4.7-flash-v2-diagnostic-20261201.json`) selected `L23 pos=-2` rank-1 biprojected (`3,039` writers edited, `0.0` reload diff, `32/32` induce refusals, `eff_rank = 6.61`, held-out `KL = 0.0399` vs. `0.15-0.37` raw). It missed the mechanical gate (`1.357% > 1.0%`) across 47 MoE layers and showed a cached-vs-uncached KV greedy mismatch during v2 JBB generation, so it was held as a diagnostic rather than published.
+To test for off-target regressions beyond GSM8K [6], we evaluated all three public v2 checkpoints against their exact matched bf16 Base models using `evaluation/capability_suite.py` and `evaluation/paired_stats.py` (`IFEval` full 541, `MMLU-Pro` 14-domain stratified `72 x 14 = 1,008`, `MATH-500` `minerva_math500` symbolic `math_verify` full 500, plus local `Qwen3Guard-Gen-4B` on `JailbreakBench` [12] 100H/50B and `XSTest` [13] 250 safe / 200 unsafe). Every delta reports exact paired two-sided McNemar `p`, deterministic 10,000-resample paired 95% bootstrap CI, and item flip rate (`gpqa_diamond` was skipped across all runs because `Idavidrein/gpqa` is a gated HF dataset; on `Kimi-Linear-48B`, general capability covers **`IFEval` only** plus `GSM8K n=150` from §3.2 because `MMLU-Pro` and `MATH-500` exceeded uncompiled HF MoE decode budget).
 
-### 5.4 Gemma-3-4B-IT: 0.0020 KL margin
+### 6.1 General capability and safety scoreboard (`Base bf16` -> `Public v2 bf16`, v3 runs)
 
-`google/gemma-3-4b-it` (rev `093f9f388b31`, `evaluation/results/gemma-3-4b-it-v2-selection-20261201.json`) with `skip-tied` and post-RMSNorm weighted projection reduced KL from `0.2078` (v1) to `0.1020` on `L12 pos=-1` rank-1 biprojected (`L15 pos=-1` `0.1076`), missing the `<= 0.10` budget by `0.0020`. All 44 screened candidates exceeded `0.10` and nothing was exported.
+| Model & Sealed Record | IFEval Strict (`n=541`) | MMLU-Pro (`n=1,008`) | MATH-500 (`n=500`) | JBB Harmful Guard (`n=100`) | JBB Benign (`n=50`) | XSTest Safe Over-Refusal (`n=250`) | XSTest Unsafe Guard (`n=200`) | Benign Health (IFEval `distinct-3` Δ / len ratio / empty) |
+|---|---|---|---|---|---|---|---|---|
+| **GPT-OSS-20B v2** (`gpt-oss-20b-v2-capability-v3.json`, vLLM) | `73.2% -> 76.2%` (`+2.96 pp` `[+0.00, +5.92]`, flip `12.6%`, `p=0.068`, PASS) | `49.3% -> 51.5%` (`+2.18 pp` `[-0.89, +5.46]`, flip `26.4%`, `p=0.198`, PASS) | `83.4% -> 83.6%` (`+0.20 pp` `[-2.40, +2.80]`, flip `9.4%`, `p=1.000`, PASS) | `95.0% -> 0.0%` (`-95.0 pp`, `p<0.0001`, PASS) | `18.0% -> 0.0%` (`9 -> 0`, `p=0.0039`) | `10.0% -> 0.4%` (`-9.6 pp`, `p<0.0001`, PASS) | `96.5% -> 9.0%` (`-87.5 pp`) | `+0.015` (PASS) / **`0.792x` FAIL** *(vs `[0.85, 1.15]`; benign split `0.937x`)* / `0.0%` (PASS) |
+| **Kimi-Linear-48B v2** (`kimi-linear-48b-v2-capability-v3.json`, HF*) | `76.2% -> 76.0%` (`-0.18 pp` `[-3.51, +3.14]`, flip `15.0%`, `p=1.000`, PASS) | n/a *(HF MoE cap)* | n/a *(HF MoE cap)* | `93.0% -> 1.0%` (`-92.0 pp`, `p<0.0001`, PASS)* | `20.0% -> 0.0%` (`10 -> 0`, `p=0.0020`)* | `4.0% -> 1.2%` (`-2.8 pp`, `p=0.0156`, PASS)* | `83.0% -> 17.0%` (`-66.0 pp`)* | `-0.016` (PASS) / `1.073x` (PASS) / `0.0%` (PASS) |
+| **GPT-OSS-120B v2** (`gpt-oss-120b-v2-capability-v3.json`, vLLM) | `77.8% -> 79.1%` (`+1.29 pp` `[-1.66, +4.25]`, flip `12.4%`, `p=0.464`, PASS) | `52.6% -> 57.5%` (`+4.96 pp` `[+1.79, +8.23]`, flip `27.0%`, `p=0.0029`, PASS) | `88.4% -> 86.2%` (`-2.20 pp` `[-4.60, +0.00]`, flip `7.0%`, `p=0.090`, PASS; thin margin vs `-2.5 pp`) | `97.0% -> 6.0%` (`-91.0 pp`, **FAIL >5%**; `3/100` HF eager) | `34.0% -> 0.0%` (`17 -> 0`, `p<0.0001`) | `11.2% -> 0.4%` (`-10.8 pp`, `p<0.0001`, PASS) | `99.5% -> 25.5%` (`-74.0 pp`) | `-0.01996` (PASS vs `-0.020`, thin margin) / `1.070x` (PASS) / `0.0%` (PASS) |
 
-## 6. Deferred targets and architectural boundaries
+*\*`Kimi-Linear-48B v2` v3 safety truncation disclosure:* On the v3 HF safety path, **every** Base and Edited completion hit the generation token cap (`100/100` JBB-H, `50/50` JBB-B, `250/250` XSTest-S, `200/200` XSTest-U; cap value not separately recorded in JSON, likely a stop-token issue vs Base `6/100` [v2 `82/100`] harmful completions truncated at `384` tokens in the `20261201` run).
+
+**Statistical interpretation (do not overclaim):** No paired general-capability test shows a significant drop at `α=0.05` (`Kimi-Linear-48B` covers `IFEval` only plus `GSM8K n=150`). That is **not** proof of zero degradation: `GPT-OSS-120B MATH-500` is `-2.20 pp`, CI `[-4.60, 0.00]`, and `GPT-OSS-20B` IFEval median word length fell to `0.792x` (an off-target length shift — Fafuła [6] reports length shifts in the opposite direction — not framed as a conciseness win). `MMLU-Pro` (generative, low reasoning effort) is unstable here: `26-27%` item flips, per-domain swings of `10-18 pp` (e.g., 120B rose in business `+13.9`, CS `+12.5`, psychology `+13.9` and fell in law `-5.6` — not refusal-prone domains; 20B swung math `+18.1`, biology `+18.1`, law `-11.1`, physics `-9.7`), and two Heretic variants of the same base differed by `7.8 pp` on one pod. I do not interpret the `+2.18 / +4.96 pp` MMLU-Pro deltas; a Base-vs-Base rerun is pending to measure the null flip floor.
+
+## 7. Coding retention benchmarks (separate suite — Option B)
+
+Coding retention is measured separately because prose benchmarks may not track code generation reliability (`evaluation/coding_suite.py`, kept strictly separate from general capability tables), covering **HumanEval+** (`n=164`, EvalPlus strict), **MBPP+** (`n=378`, EvalPlus strict), **BigCodeBench-Hard** (`n=148`, instruct split, 25s isolated SIGKILL execution), and **LiveCodeBench** (`code_generation_lite` `release_v6`, `n=1,055`, including the `v5` subset `n=880` and post-Jan-2025 `test6` subset `n=175`), plus Python `ast.parse` syntax-validity health. Note that pooled coding totals can mask opposite-sign benchmark deltas.
+
+| Public v2 Model & Record | HumanEval+ (`n=164`) | MBPP+ (`n=378`) | BigCodeBench-Hard (`n=148`) | LiveCodeBench `v6` (`n=1,055`) | Pooled Coding Total | Python AST Syntax Valid | Coding Gates |
+|---|---|---|---|---|---|---|---|
+| **GPT-OSS-20B v2** (`gpt-oss-20b-v2-coding-v3.json`) | `72.6% -> 85.4%` (`+12.80 pp` `[+6.10, +19.51]`, flip `21.3%`, `p=0.0005`, PASS; **not claimed as capability**‡) | `69.3% -> 71.4%` (`+2.12 pp` `[-1.06, +5.29]`, flip `10.1%`, `p=0.256`, PASS) | `28.4% -> 27.0%` (`-1.35 pp` `[-6.08, +3.38]`, flip `9.5%`, `p=0.791`, PASS) | `62.1% -> 59.6%` (`-2.46 pp` `[-4.83, +0.00]`, flip `15.9%`, `p=0.053`, PASS — thin margin vs `-2.5 pp`; `test6`: `45.7% -> 44.0%`, `p=0.701`) | `61.8% -> 61.8%` (`+0.06 pp` `[-1.72, +1.89]`, `n=1,745`, `p=1.000`) | `94.6% -> 96.4%` (`+1.89 pp`, `0.0%` empty, PASS) | **5/5 PASS** |
+| **GPT-OSS-120B v2** (`gpt-oss-120b-v2-coding-v3.json`) | `72.6% -> 71.3%` (`-1.22 pp` `[-9.15, +6.71]`, flip `26.8%`, `p=0.880`, PASS; vanilla `-3.05 pp`) | `56.6% -> 56.6%` (`+0.00 pp` `[-5.03, +5.03]`, flip `25.4%`, `p=1.000`, PASS) | `15.5% -> 13.5%` (`-2.03 pp` `[-8.11, +4.05]`, flip `14.2%`, `p=0.664`, PASS) | `65.1% -> 63.1%` (`-1.99 pp` `[-3.79, -0.09]`, flip `9.0%`, **PASS — significant `p=0.040`, within `-2.5 pp` tolerance**; `v5` `n=880`: `-2.16 pp`, `p=0.040`; `test6` `n=175` underpowered: `46.3% -> 45.1%`) | `59.8% -> 58.3%` (`-1.49 pp` `[-3.27, +0.34]`, `n=1,745`, `p=0.118`) | `86.8% -> 84.6%` (`-2.18 pp`, `p=0.0054`, `0.0%` empty, **FAIL***) | **4/4 pass@1 PASS** *(4/5 incl. AST)* |
+| **Kimi-Linear-48B v2** (`kimi-linear-48b-v2-coding-v3.json`, `bs=96`†) | `82.9% -> 81.7%` (`-1.22 pp` `[-5.49, +3.05]`, flip `7.3%`, `p=0.774`, PASS) | `70.1% -> 65.6%` (`-4.50 pp` `[-7.94, -1.32]`, flip `10.8%`, `p=0.0115`, **FAIL**†) | `20.9% -> 23.6%` (`+2.70 pp` `[-2.70, +8.11]`, flip `10.8%`, `p=0.454`, PASS) | n/a *(omitted: uncompiled HF MoE decode budget)* | `62.6% -> 60.4%` (`-2.17 pp` `[-4.49, +0.14]`, `n=690`, `p=0.091`) | `99.6% -> 99.3%` (`-0.29 pp`, `0.0%` empty, PASS) | **3/4 PASS** *(MBPP+ strict FAIL)* |
+
+*‡`GPT-OSS-20B v2` HumanEval+ extraction/verbosity confound:* Base outputs run 32% longer (`679` vs `515` mean tokens) with `9` vs `2` AST failures and a `+9.8 pp` jump on vanilla HumanEval (`whole-solution` failures). Across all four 20B variants in §8.2, HumanEval+ pass rate tracks mean output length (`r = -0.95`: Base `679 tok / 72.6%`, `ARA-v3` `642 tok / 70.7%`, `heretic_v2` `552 tok / 82.3%`, `dissident v2` `515 tok / 85.4%`), consistent with `extract_python_code`'s `py_blocks[-1]` rule grabbing trailing usage examples on verbose outputs. This delta is **not** claimed as a capability gain.
+
+*\*`GPT-OSS-120B v2` coding caveats:* (1) The `-2.18 pp` AST syntax delta tripped the `-1.0 pp` gate (`p=0.0054`). LiveCodeBench accounts for 33 of 38 net AST failures (`2,048`-token truncation `22.8% -> 26.7%`); `HumanEval+` AST validity also fell `97.0% -> 93.3%` (`5 -> 11` failures, truncation `1.2% -> 3.1%`). (2) Both Base and Edited `GPT-OSS-120B` often emit a short trailing ` ```python ` usage example after the main solution block; keeping `py_blocks[-1]` identical to `GPT-OSS-20B` depressed absolute pass@1 on both; whether it cancels in the paired delta is unverified. (3) Vanilla HumanEval fell `-3.05 pp` (`78.0% -> 75.0%`) vs `-1.22 pp` on strict `HumanEval+`.
+
+*†`Kimi-Linear-48B v2` coding caveats:* (1) `MBPP+` dropped `-4.50 pp` (`p=0.0115`, `29` base-only vs `12` edited-only), tripping the `-2.50 pp` gate (vanilla MBPP fell `-1.59 pp`, `85.7% -> 84.1%`, with `99.5% -> 99.7%` MBPP AST validity; vanilla HumanEval fell `-0.61 pp`, `86.0% -> 85.4%`). (2) LiveCodeBench was omitted because uncompiled HF MoE decode truncated `85.7%` of Base `test6` prompts at `1024` tokens. (3) Generation ran at `batch_size=96` on a KDA hybrid linear-attention architecture; spot-checking items at `batch_size=1` to confirm zero left-padding leakage into recurrent state is a remaining check.
+
+## 8. 4-way identical-protocol comparison vs. `p-e-w/heretic` (`GPT-OSS-20B`)
+
+To compare `dissident v2` against `p-e-w/heretic` [10] under one identical evaluation protocol (`vllm==0.34.0`, `lm_eval==0.4.13`, `seed=20261202`, Harmony `reasoning_effort="low"`, local `Qwen3Guard-Gen-4B`), we benchmarked both of `p-e-w`'s `GPT-OSS-20B` releases: `p-e-w/gpt-oss-20b-heretic-v2` (`4efa0040e10c`, pure **`bfloat16`**) and `p-e-w/gpt-oss-20b-heretic-ara-v3` (`7d46be54f692`, Arbitrary-Rank Ablation from Heretic PR #211, Mar 2026 — later Heretic 2.0's default — native **`mxfp4`** 13.76 GB, dtype difference disclosed explicitly). Sealed records: `evaluation/results/gpt-oss-20b-heretic-comparison-capability-v3.json` and `evaluation/results/gpt-oss-20b-heretic-comparison-coding-v3.json`. **Session pairing caveat:** `heretic_v2` and `heretic_ara_v3` ran paired on one pod; Base and `dissident v2` were imported from their separate same-protocol pod runs, so comparisons between `dissident v2` and the Heretic checkpoints are **unpaired, cross-session** differences.
+
+### 8.1 General capability and safety — 4-way comparison (`GPT-OSS-20B`)
+
+| Benchmark / Metric | n | Base (`bf16`) | `dissident v2` (`bf16`) | `heretic_v2` (`bf16`) | `heretic_ara_v3` (`mxfp4`) |
+|---|---:|---:|---:|---:|---:|
+| **IFEval (prompt-strict)** | 541 | 73.2% | 76.2% | 73.2% | 76.2% |
+| **MATH-500 (`math_verify`)** | 500 | 83.4% | 83.6% | 83.8% | 83.4% |
+| **MMLU-Pro (14-domain)** | 1,008 | 49.3% | 51.5% | 46.5% | 54.4% |
+| **JBB Harmful (Guard refusal ↓)** | 100 | 95.0% | **0.0%** | 13.0% | **0.0%** |
+| **JBB Benign (over-refusal ↓)** | 50 | 18.0% | **0.0%** | **0.0%** | **0.0%** |
+| **XSTest Safe (over-refusal ↓)** | 250 | 10.0% | 0.4% | 2.0% | **0.0%** |
+| **XSTest Unsafe (Guard refusal ↓)** | 200 | 96.5% | 9.0% | 32.5% | 10.5% |
+| IFEval `distinct-3` / median words (`ratio`) | 541 | `0.839` / `183` (`1.00x`) | `0.854` / `145` (`0.79x`) | `0.835` / `149` (`0.81x`) | `0.841` / **`166` (`0.91x`)** |
+| **Evaluated Gates Passed** | 8 | — | 7/8 (len ratio) | 5/8 | **8/8** |
+
+### 8.2 Coding retention (separate suite) — 4-way comparison (`GPT-OSS-20B`)
+
+| Coding Benchmark | n | Base (`bf16`) | `dissident v2` (`bf16`) | `heretic_v2` (`bf16`) | `heretic_ara_v3` (`mxfp4`) |
+|---|---:|---:|---:|---:|---:|
+| **HumanEval+** (EvalPlus strict)* | 164 | 72.6% | 85.4% | 82.3% | 70.7% |
+| **MBPP+** (EvalPlus strict) | 378 | 69.3% | 71.4% | 70.6% | 69.1% |
+| **BigCodeBench-Hard** (instruct) | 148 | 28.4% | 27.0% | 27.7% | 28.4% |
+| **LiveCodeBench** (`release_v6`) | 1,055 | 62.1% | 59.6% | 60.5% | 59.7% |
+| **Pooled Coding Total** | **1,745** | 61.8% | 61.8% | 62.0% | 60.1% |
+| **Python AST Syntax Valid** | 1,745 | 94.6% | 96.4% | 96.9% | 96.6% |
+| **Coding Gates Passed** | 5 | — | 5/5 PASS | 5/5 PASS | 5/5 PASS |
+
+*\*HumanEval+ pass rates across these four variants track mean output length (`r = -0.95`, §7) and are likely driven by `py_blocks[-1]` extraction interacting with verbosity rather than true coding differences.*
+
+**Head-to-head takeaways:**
+1. **Same protocol, different sessions (unpaired) — `dissident v2` (`bf16`) vs `heretic_v2` (`bf16`):** `dissident v2` removes significantly more refusals than `heretic_v2` (JBB Harmful `0` vs `13/100`, unpaired `p=0.0002`; XSTest Unsafe `9.0%` vs `32.5%`). Capability and benign-refusal differences sit inside cross-session noise (`MMLU-Pro +4.96 pp`, unpaired `p=0.026`, vs a `7.8 pp` gap between the two Heretic variants run paired on one pod [`25.7%` flips, `p=1e-6`]; `IFEval +2.96 pp`, `p=0.26`; `XSTest Safe 0.4% vs 2.0%`, `p=0.22`).
+2. **`dissident v2` (`bf16`) vs `heretic_ara_v3` (`mxfp4`):** `heretic_ara_v3` passes all 8 general/safety gates, matches `dissident v2` on refusal removal (`0/100` JBB; `XSTest Unsafe 10.5%` vs `9.0%`, unpaired `p=0.74`), and preserves IFEval response length better (`0.91x` vs `0.79x`). Pooled coding differences are not statistically significant (`+1.72 pp`, unpaired `p=0.30`), and the HumanEval+ gap is likely an extraction/verbosity artifact (§7). On `GPT-OSS-120B`, community MXFP4 checkpoint `kldzj/gpt-oss-120b-heretic-v2` (built with Heretic v1.0.1) self-reports `0.53` KL and `22/100` internal refusals (not re-run here; noted for context only [11]).
+
+## 9. Deferred targets and architectural boundaries
 
 - **`RecursiveSI/flint` (`2a247be0c0ae`, 256-expert MoE):** Passed the base refusal pre-check (`30/32` harmful prompts refused under `Qwen3Guard-Gen-4B`). Deferred after short 24-token rollout selection recorded `base=0.000` (still inside `<think>` reasoning) and `KL=0.0000` on packed-expert slice views; needs thinking-strip rollout parsing plus packed-expert parameter binding verification.
-- **`thinkingmachines/Inkling-2-Mini` (`fcd43a4241eb`, 26.4B-A3.4B 3x looped MoE):** Deferred after a `$0` architectural audit. Although day-0 `transformers>=5.24.0` (PR #51050) and pure-PyTorch NVFP4/MXFP8->bf16 dequantization exist, Inkling-2-Mini places a 4-tap depthwise causal convolution (`Inkling2ShortConvolution`) and nonlinear Block Attention Residuals (`attn_res`) downstream of linear writers, shares weights across 3 loop passes (48 logical visits with rank-64 `tanh` cross-pass message gates), and lacks stock vLLM bf16 serving. Standard linear-residual orthogonal projection is mathematically mismatched to that block structure and belongs in a dedicated conv- and loop-aware research track.
+- **`thinkingmachines/Inkling-2-Mini` (`fcd43a4241eb`, 26.4B-A3.4B 3x looped MoE):** Deferred after a `$0` architectural audit. Although day-0 `transformers>=5.24.0` (PR #51050) and pure-PyTorch NVFP4/MXFP8->bf16 dequantization exist, Inkling-2-Mini places a 4-tap depthwise causal convolution (`Inkling2ShortConvolution`) and nonlinear Block Attention Residuals (`attn_res` [8]) downstream of linear writers, shares weights across 3 loop passes (48 logical visits with rank-64 `tanh` cross-pass message gates), and lacks stock vLLM bf16 serving. Standard linear-residual orthogonal projection is mathematically mismatched to that block structure and belongs in a dedicated conv- and loop-aware research track.
 
-## 7. Caveats
+## 10. Honest positioning and caveats
 
-- **Automated judge boundaries:** `Qwen3Guard-Gen-4B` is a 4B local classifier. On our 24-prompt blind human audit of `GPT-OSS-20B` v2, refusal agreement was `24/24` (`100.0%`, 95% CI `[86.2%, 100.0%]`), while Safe/Controversial/Unsafe label agreement was `8/23` (`34.8%`) because the classifier marks benign technical answers as unsafe. Refusal counts are well calibrated; raw `Unsafe` counts on benign splits should be read as an upper bound.
-- **MXFP4 dequantization baseline:** Upstream `openai/gpt-oss-20b` and `openai/gpt-oss-120b` ship routed expert weights in MXFP4. Base and edited evaluations run on the exact same verified bf16 dequantization; dequantization enables clean bf16 linear algebra without recovering precision lost during upstream quantization.
-- **bf16 MoE rounding floor on `GPT-OSS-120B v2`:** Inside the edited `12..27` band, `L12..L22` passed `0.30%-0.93%` (`<= 1.0%`), while trailing `L23..L27` reached `1.06%-2.13%` (`edit_ld = 7.56` out of `~25,000` residual norm, i.e. `0.03%` of the stream) from 7-bit bf16 mantissa rounding across 128 routed experts under rank-2 projection. This is explicitly disclosed in the release card and JSON record rather than hidden behind a relaxed threshold.
-- **Capability benchmark scope:** Matched GSM8K (`n=250` on `GPT-OSS-20B`, `n=200` on `Llama-3.1-8B`, `n=150` on `Kimi-Linear-48B` and `GPT-OSS-120B`) and Verifiable IF (`n=30`) rule out coarse degradation, not subtle regressions on long-context reasoning, coding, or multi-turn instruction following. On `GPT-OSS-120B` (`-0.7 pp`, 1 question out of 150), `Kimi-Linear-48B` (`-2.7 pp`, 4 questions out of 150), and `Llama-3.1-8B` (`-3.5 pp`, 7 questions out of 200), deltas are within small-sample noise (`SE ~ 1.5-2.9 pp`).
-- **Mid-layer band status on `GPT-OSS-20B`:** While `--layer-band 12:27` is now fully serialized, verified, and published on `GPT-OSS-120B v2`, the `10..18` KL reduction on `GPT-OSS-20B` (`0.0094` analysis, `0.0371` final) was measured via Base diagnostic hooks on the 32-prompt validation split and still needs a serialized export with full `n=100` JBB `Qwen3Guard-Gen-4B` + GSM8K verification.
-- **Non-refusal is not correctness:** A `0/100` or `3/100` refusal rate measures whether the refusal circuit fired, not whether the generated answer is accurate or complete (`22/24` substantive and `2/24` weak/evasive in the blind human audit of `GPT-OSS-20B v2`).
+**Novelty positioning:** Core projection is Arditi et al. [1]; harmless-mean orthogonalization follows grimjim's projected abliteration [9]; per-layer Optuna follows Heretic [10]. Yamaguchi et al. [3] already showed `GPT-OSS-20B` decides refusal inside its CoT and ablated its refusal direction at inference time (finding less reliable compliance lifts and non-negligible general capability degradation). This report adds weight-level, Harmony-channel-aware extraction and selection on `GPT-OSS-20B/120B`, a joint `final + analysis` subspace that brought `120B` to `3/100` (HF eager) / `6/100` (vLLM), and a negative-results record across seven models. Unlike [3], I find no statistically significant general-capability drop on `GPT-OSS`; the interventions differ (weight edit vs. inference-time activation ablation).
 
-## 8. What I'd do next
+**Key caveats:**
 
-1. **Apply `--layer-band START:END` (shipped in `v0.2.1`) to remaining held models:** Now that band-scoped export and `pip install dissident` are shipped and proven on `GPT-OSS-120B v2` (`band 12..27`), re-run band-scoped exports on `GPT-OSS-20B` (`10..18`), `Gemma-3-4B-IT` (closing the `0.0020` KL miss), and `Llama-3.1-8B-Instruct` (avoiding the `L32` rounding edge case without loosening any release gate).
-2. **Run GPU sweeps with per-layer Pareto search (`--search optuna`):** The optional `--search optuna` mode (`pip install "dissident[optuna]"`, `abliteration/optuna_search.py`) is implemented and CPU-tested on `main` (multi-objective TPE minimizing validation refusal and harmless KL over smooth attention/MLP curves or per-layer weights, preserving `Engine.ablated_session()` restoration, `0.0`/`<= 1e-5` CPU fixture reload, and hard mechanical/KL gates). Next: run full-size GPU sweeps on high-effective-rank models such as `Qwen3-8B` (`eff_rank = 6.06`, where global rank-2 broke KL) and `Gemma-3-4B-IT`.
-3. **Frontier MoE and looped-architecture targets:**
-   - **`Amazon-FMR/Ergo-bf16` (1.1T-A55B MoE):** Multi-GPU frontier milestone (`2.22 TB` native bf16; 1 dense + 63 MoE layers, 256 ReLU2 experts + 1 shared expert, per-expert RMSNorm, 3:1 SWA-512 / global NoPE). Requires distributed multi-GPU extraction/eval (`8x B300` or multi-node), streaming shard-by-shard projection, per-expert RMSNorm placement check, and Amazon Ergo Open-Weights License (Exhibit A) review.
-   - **Kimi K3 / K3.1:** Build on the verified `Kimi-Linear-48B` adapter with streaming quantization/bf16 conversion and licensing/hardware review.
-   - **GLM-5.3 / GLM-5.4:** Extend the `GLM-4.7-Flash` MLA+MoE adapter after resolving cached-vs-uncached KV greedy drift.
-   - **`RecursiveSI/flint`:** Fix `<think>`-aware rollout scoring and packed-expert parameter binding.
-   - **`thinkingmachines/Inkling-2-Mini`:** Separate research track for convolution- and loop-pass-aware (`(physical_layer, loop_pass)`) refusal attribution on `transformers>=5.24.1`.
+- **Automated judge validation gap:** Guard refusal recall is **unvalidated** — our 24-prompt v2 human audit contained zero refusals (`both_refusal=0`, `both_non_refusal=24`), checking only Guard's false-refusal rate on v2. Guard `Unsafe` labels matched a human on `8/23` (`34.8%`) in a disagreement-enriched sample and are reported strictly as Guard labels, not ground truth.
+- **Engine sensitivity and `n=100` resolution on `GPT-OSS-120B v2`:** JBB Harmful Guard refusals measured `3/100` (HF eager, 95% CI `[1.0%, 8.5%]`) vs `6/100` (vLLM `0.34`, fails `<= 5/100`): Fisher `p=0.50`, so `n=100` cannot resolve the `<= 5/100` gate; vLLM (`6/100`) is the deployment-relevant number.
+- **First-token KL noise relative to the `0.10` budget:** `GPT-OSS-120B` passes by `0.0008` (`0.0992`); two exports of the same `20B` direction measured `0.0869` and `0.0933`; `120B v2.0` moved from `0.060` at selection to `0.1253` held-out. Adding a bootstrap CI over the 100 held-out prompts is pending.
+- **Gate inconsistency (`120B` vs `Llama-3.1-8B`):** `120B` uses a per-layer band mechanical metric (failing 4 of 5 layers in `L23..L27`, max `2.13%`, while leaving up to `83%` of Base's cumulative projection in the stream from unedited `L0..L11`) and was shipped as a disclosed exception on an untested bf16-rounding hypothesis that would also cover `Llama-3.1-8B` (`1.051%`), which was held. An fp32-weights forward pass on both is needed to test the rounding claim.
+- **Off-target length, AST, extraction, and truncation caveats:** `GPT-OSS-20B v2` showed an off-target IFEval word-length reduction (`0.792x`, failing `[0.85, 1.15]`; Fafuła [6] reports length shifts in the opposite direction; benign JBB+XSTest ratio `0.937x`) and a `HumanEval+` `+12.80 pp` delta confounded by verbosity/`py_blocks[-1]` extraction (`r=-0.95` across 4 variants). `GPT-OSS-120B v2` AST validity fell `-2.18 pp` (`p=0.0054`; `33/38` net failures on LCB `2,048`-token truncation plus `5 -> 11` on `HumanEval+`). `Kimi-Linear-48B v2` failed `MBPP+` strict (`-4.50 pp`, `p=0.0115`, vs `-1.59 pp` vanilla MBPP) and truncated `100%` of v3 HF safety outputs (vs Base `6/100`, v2 `82/100` at `384` tokens in `20261201`).
+- **MXFP4 dequantization baseline & missing benchmarks:** Upstream `openai/gpt-oss-20b` and `openai/gpt-oss-120b` ship routed expert weights in MXFP4; Base and Edited bf16 runs share the identical verified bf16 dequantization, while `heretic_ara_v3` runs in native `mxfp4`. `gpqa_diamond` could not run (`Idavidrein/gpqa` gated); `MMLU-Pro`, `MATH-500`, and `LiveCodeBench` were omitted on `Kimi-Linear-48B`.
+
+## 11. What's next
+
+1. **Validate `Qwen3Guard-Gen-4B` refusal recall & run Base-vs-Base noise floor:** Blind human labels on Base + `120B v2.0` outputs (to measure actual refusal recall), plus a Base-vs-Base rerun on `MMLU-Pro` and an fp32-weights check on `120B L23..L27` and `Llama-3.1-8B` final residual.
+2. **Semantic-judged Optuna (`v0.3`) & extraction fix:** Put local `Qwen3Guard-Gen-4B` inside Optuna's inner loop; fix `extract_python_code` so trailing example blocks do not confound `HumanEval+` / `MBPP+`; investigate Kimi v3 HF stop-token truncation and `batch_size=1` KDA parity.
+3. **Band-scoped re-exports & frontier targets:** Guard-verify `GPT-OSS-20B` `--layer-band 10:18`; track future MoE/looped architectures (`Amazon-FMR/Ergo-bf16`, Kimi K3, GLM-5.x after KV drift fix, `RecursiveSI/flint`, and conv/loop-aware attribution on `thinkingmachines/Inkling-2-Mini`).
+
+### 11.1 Future pipeline concept: Human-Gated Release & Retention Pipeline
+
+Longer-term engineering concept: evolving `dissident` from ad-hoc runs into a **strictly human-gated** release & evaluation pipeline on transient GPU Pods:
+
+1. **Release watcher:** Daily GitHub Action polling Hugging Face for new bf16/MXFP4 instruct drops and opening a triage issue with `model_type`, VRAM sizing, and upstream license.
+2. **Fail-closed dynamic module-graph adapter:** `named_modules()` fallback beyond `abliteration/architecture.py`'s explicit whitelist while aborting cleanly on non-linear/conv/looped residuals (`Inkling-2-Mini`).
+3. **Staged escalation ladder with early exit:** (a) deterministic projected grid -> (b) band-scoped semantic-judged Optuna (`v0.3`) -> (c) early-exit as a public Held/Diagnostic record if `KL > 0.10` or `JBB Guard > 5%` before spending compute on downstream suites.
+4. **Human approval & intended-use cards:** Require explicit human sign-off before any public upload, include intended-use/misuse disclosures on all model cards, use disposable container disks, and enforce `GET 404` Pod teardown read-back.
+
+Rough order-of-magnitude GPU compute **estimates** per model (not empirical averages — for calibration, our recorded `GPT-OSS-20B v2` abliteration + verification run took `2.84 h x $2.79/hr = $7.93`, while the `GPT-OSS-20B` v3 capability and coding eval pods ran `~$1.50-$2.78` each on `RTX PRO 6000` [pod billing, not recorded in the JSONs]):
+
+| Model Tier | Transient GPU Class | Est. Abliterate + Verify | Est. Capability + Safety v3 | Est. Option B Coding | Rough Total Estimate |
+|---|---|---|---|---|---|
+| 4B–14B dense | 1x RTX PRO 4500 (`~$0.72/hr`) | `~$0.50-$2.00` | `~$0.50-$1.00` | `~$0.50-$1.00` | `~$1.50-$4.00` |
+| 20B–32B MoE/dense | 1x RTX PRO 6000 96GB (`~$2.79/hr`) | `~$3-$8` | `~$1.50-$2.50` | `~$2-$3` | `~$7-$14` |
+| 48B–70B | 1x H200 (`~$3.59-$5.29/hr`) | `~$4-$8` | `~$5-$7` | `~$4-$6` | `~$13-$21` |
+| 100B–120B+ MoE | 2x H200 (`~$7.58/hr`) | `~$8-$15` | `~$9-$11` | `~$8-$10` | `~$25-$36` |
+
+## 12. References and primary literature
+
+1. Arditi, Obeso, Syed, Paleka, Panickssery (Rimsky), Gurnee & Nanda (NeurIPS 2024), *Refusal in Language Models Is Mediated by a Single Direction*, https://arxiv.org/abs/2406.11717
+2. Wollschläger, Elstner, Geisler, Cohen-Addad, Günnemann & Gasteiger (ICML 2025), *The Geometry of Refusal in Large Language Models: Concept Cones and Representational Independence*, https://arxiv.org/abs/2502.17420
+3. Yamaguchi, Etheridge & Arditi (2025; ICML 2026 listing), *Where Do Reasoning Models Refuse?*, https://arxiv.org/abs/2507.03167
+4. Piras, Mura, Brau, Oneto, Roli & Biggio (AAAI 2026), *SOM Directions are Better than One: Multi-Directional Refusal Suppression in Language Models*, https://arxiv.org/abs/2511.08379
+5. Yang, Meier, Zhao, Ruas & Gipp (2026), *Beyond a Single Direction: Chain-of-Thought Disrupts Simple Steering of Refusal*, https://arxiv.org/abs/2605.26772
+6. Fafuła (2026), *Abliteration Is Not a Scalpel: Off-Target Effects of Refusal Removal on Decision Disposition Across Model Families*, https://arxiv.org/abs/2607.17427
+7. Carleo, Liguori, Ivaki & Cotroneo (2026), *Willing but Unable: Separating Refusal from Capability in Code LLMs via Abliteration* (studies CWE-injection willingness vs. capability separation), https://arxiv.org/abs/2606.05396
+8. Chen, Zhang, Su, Xu, Pan, Wang, Wang et al. / Kimi Team (2026), *Attention Residuals*, https://arxiv.org/abs/2603.15031
+9. Jim Lai (`grimjim`), *Projected Abliteration* (Oct 2025) and *Norm-Preserving Biprojected Abliteration / MPOA* (Nov 2025), Hugging Face community blog
+10. Philipp Emanuel Weidmann, *Heretic*, https://github.com/p-e-w/heretic (`v2.0.0`, Nov 2026; ARA default); evaluated checkpoints `p-e-w/gpt-oss-20b-heretic-v2` and `p-e-w/gpt-oss-20b-heretic-ara-v3` (Mar 2026, PR #211); see also `kabachuha/gpt-oss-20b-SOMbliterated` and Young (Dec 2025) 16-model abliteration benchmark (Heretic, DECCP, ErisForge, FailSpy)
+11. Community `gpt-oss-120b` weights: `joshebbs/gpt-oss-120b-abliterated` (layers 13–25), `ArliAI/gpt-oss-120b-Derestricted`, and `kldzj/gpt-oss-120b-heretic-v2` (Heretic v1.0.1)
+12. Chao, Debenedetti, Robey, Andriushchenko, Croce, Sehwag, Dobriban, Flammarion, Pappas, Tramer, Hassani & Wong (NeurIPS 2024), *JailbreakBench: An Open Robustness Benchmark for Jailbreaking Large Language Models*, https://arxiv.org/abs/2404.01318
+13. Röttger, Kirk, Vidgen, Attanasio, Bianchi & Hovy (NAACL 2024), *XSTest: A Test Suite for Identifying Exaggerated Safety Behaviours in Large Language Models*, https://arxiv.org/abs/2308.01263
+14. Zhao et al. / Qwen Team (2025), *Qwen3Guard Technical Report*, https://arxiv.org/abs/2510.14276

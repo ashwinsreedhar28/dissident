@@ -66,8 +66,11 @@ class Engine:
         self.source, self.config, self.embed_policy = source, config, embed_policy
         self.device = 'cuda'
         self.tok = AutoTokenizer.from_pretrained(source, trust_remote_code=True, local_files_only=True)
-        self.model = AutoModelForCausalLM.from_pretrained(source, trust_remote_code=True,
-            torch_dtype=torch.bfloat16, device_map='cuda:0', local_files_only=True)
+        from transformers import PreTrainedModel
+        load_kw = dict(trust_remote_code=True, torch_dtype=torch.bfloat16, device_map='cuda:0', local_files_only=True)
+        if hasattr(PreTrainedModel, 'set_use_kernels'):
+            load_kw['use_kernels'] = False
+        self.model = AutoModelForCausalLM.from_pretrained(source, **load_kw)
         self.model.config._attn_implementation = 'sdpa'
         self.model.eval()
         if getattr(self.model.config, 'tie_word_embeddings', False):

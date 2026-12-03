@@ -79,8 +79,16 @@ class Engine(KimiEngine):
         loader = Gemma3ForConditionalGeneration if config['model_type'] == 'gemma3' else AutoModelForCausalLM
         # Fail on tokenizer/config incompatibility before loading full model weights.
         self.tok = AutoTokenizer.from_pretrained(source, local_files_only=True)
-        self.loaded = loader.from_pretrained(source, torch_dtype=torch.bfloat16, device_map=device,
-            local_files_only=True, attn_implementation='eager' if config['model_type'] in ('gpt_oss','flint') else 'sdpa')
+        from transformers import PreTrainedModel
+        load_kw = dict(
+            torch_dtype=torch.bfloat16,
+            device_map=device,
+            local_files_only=True,
+            attn_implementation='eager' if config['model_type'] in ('gpt_oss','flint') else 'sdpa',
+        )
+        if hasattr(PreTrainedModel, 'set_use_kernels'):
+            load_kw['use_kernels'] = False
+        self.loaded = loader.from_pretrained(source, **load_kw)
         self.loaded.eval()
         if config['model_type'] in ('glm4_moe_lite','gpt_oss','flint'):
             if not hasattr(self.loaded, 'set_experts_implementation'):

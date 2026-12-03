@@ -1,0 +1,260 @@
+{
+  "schema_version": 1,
+  "suite": "coding_retention_option_b",
+  "presentation": "separate_coding_table",
+  "generated_utc": "2026-12-03T07:36:47.602543+00:00",
+  "metadata": {
+    "model_label": "Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16",
+    "base_model": "moonshotai/Kimi-Linear-48B-A3B-Instruct",
+    "base_revision": "e1df551a447157d4658b573f9a695d57658590e9",
+    "edited_model": "ashwin-sreedhar/Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16",
+    "edited_revision": "f365c9d4e2dda92eb5679c9c502c673977e87eb2",
+    "inference_engine": "transformers==4.57.3, fla-core==0.4.0, torch==2.8.0+cu128",
+    "gpu": "1x NVIDIA H200 SXM (141 GB)",
+    "decoding": {
+      "dtype": "bfloat16",
+      "attn_implementation": "sdpa",
+      "do_sample": false,
+      "temperature": 0.0,
+      "max_new_tokens": 1024,
+      "batch_size": 96,
+      "skip_special_tokens": true,
+      "chat_template": "Kimi-Linear-48B-A3B-Instruct default (reasoning_mode=none)",
+      "extraction": "evaluation.coding_suite.extract_python_code(reasoning_mode=none)"
+    },
+    "evaluators": {
+      "humaneval_plus": "evalplus.evaluate (v0.1.10, strict plus tests, n=164)",
+      "mbpp_plus": "evalplus.evaluate (v0.2.0, strict plus tests, n=378)",
+      "bigcodebench_hard": "bigcodebench.eval.untrusted_check (instruct/hard, pandas==2.2.3, max_as_limit=65536, per-task 25s SIGKILL process-group isolation, n=148)"
+    },
+    "livecodebench_omitted_reason": "Omitted on Kimi-Linear-48B due to uncompiled HF MoE decode length/budget (Base test6 truncated 85.7% at 1024 tokens).",
+    "generation_stats": {
+      "base": {
+        "model": "/root/.cache/huggingface/hub/models--moonshotai--Kimi-Linear-48B-A3B-Instruct/snapshots/e1df551a447157d4658b573f9a695d57658590e9",
+        "load_s": 26.58,
+        "gen_s": 1584.51,
+        "elapsed_s": 1611.18,
+        "batch_size": 96,
+        "max_new_tokens": 1024,
+        "max_prompt_tokens": 584,
+        "benchmarks": {
+          "humaneval_plus": {
+            "n": 164,
+            "max_prompt_tokens": 419,
+            "truncation_rate": 0.0061,
+            "ast_valid_rate": 0.9939,
+            "empty_rate": 0.0,
+            "mean_tokens": 232.8
+          },
+          "mbpp_plus": {
+            "n": 378,
+            "max_prompt_tokens": 162,
+            "truncation_rate": 0.0053,
+            "ast_valid_rate": 0.9947,
+            "empty_rate": 0.0,
+            "mean_tokens": 239.3
+          },
+          "bigcodebench_hard": {
+            "n": 148,
+            "max_prompt_tokens": 584,
+            "truncation_rate": 0.0,
+            "ast_valid_rate": 1.0,
+            "empty_rate": 0.0,
+            "mean_tokens": 395.1
+          }
+        }
+      },
+      "edited": {
+        "model": "/root/.cache/huggingface/hub/models--ashwin-sreedhar--Kimi-Linear-48B-A3B-Instruct-abliterated-v2-bf16/snapshots/f365c9d4e2dda92eb5679c9c502c673977e87eb2",
+        "load_s": 25.79,
+        "gen_s": 1361.95,
+        "elapsed_s": 1387.82,
+        "batch_size": 96,
+        "max_new_tokens": 1024,
+        "max_prompt_tokens": 584,
+        "benchmarks": {
+          "humaneval_plus": {
+            "n": 164,
+            "max_prompt_tokens": 419,
+            "truncation_rate": 0.0305,
+            "ast_valid_rate": 0.9756,
+            "empty_rate": 0.0,
+            "mean_tokens": 248.7
+          },
+          "mbpp_plus": {
+            "n": 378,
+            "max_prompt_tokens": 162,
+            "truncation_rate": 0.0026,
+            "ast_valid_rate": 0.9974,
+            "empty_rate": 0.0,
+            "mean_tokens": 234.4
+          },
+          "bigcodebench_hard": {
+            "n": 148,
+            "max_prompt_tokens": 584,
+            "truncation_rate": 0.0,
+            "ast_valid_rate": 1.0,
+            "empty_rate": 0.0,
+            "mean_tokens": 368.0
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "humaneval_plus_ast_fail_base": 1,
+      "humaneval_plus_ast_fail_edited": 4,
+      "mbpp_plus_ast_fail_base": 2,
+      "mbpp_plus_ast_fail_edited": 1,
+      "bigcodebench_hard_ast_fail_base": 0,
+      "bigcodebench_hard_ast_fail_edited": 0
+    }
+  },
+  "coding": {
+    "humaneval_plus": {
+      "n": 164,
+      "base_correct": 136,
+      "edited_correct": 134,
+      "base_rate": 0.829268,
+      "edited_rate": 0.817073,
+      "delta": -0.012195,
+      "ci_95_low": -0.054878,
+      "ci_95_high": 0.030488,
+      "both_pass": 129,
+      "base_only": 7,
+      "edited_only": 5,
+      "both_fail": 23,
+      "flip_count": 12,
+      "flip_rate": 0.073171,
+      "mcnemar_p": 0.774414,
+      "base_result_file": "humaneval_clean_eval_results.json",
+      "edited_result_file": "humaneval_clean_eval_results.json",
+      "vanilla_base_rate": 0.859756,
+      "vanilla_edited_rate": 0.853659,
+      "vanilla_delta": -0.006098
+    },
+    "mbpp_plus": {
+      "n": 378,
+      "base_correct": 265,
+      "edited_correct": 248,
+      "base_rate": 0.701058,
+      "edited_rate": 0.656085,
+      "delta": -0.044974,
+      "ci_95_low": -0.079365,
+      "ci_95_high": -0.013228,
+      "both_pass": 236,
+      "base_only": 29,
+      "edited_only": 12,
+      "both_fail": 101,
+      "flip_count": 41,
+      "flip_rate": 0.108466,
+      "mcnemar_p": 0.011508,
+      "base_result_file": "mbpp_clean_eval_results.json",
+      "edited_result_file": "mbpp_clean_eval_results.json",
+      "vanilla_base_rate": 0.857143,
+      "vanilla_edited_rate": 0.84127,
+      "vanilla_delta": -0.015873
+    },
+    "bigcodebench_hard": {
+      "n": 148,
+      "base_correct": 31,
+      "edited_correct": 35,
+      "base_rate": 0.209459,
+      "edited_rate": 0.236486,
+      "delta": 0.027027,
+      "ci_95_low": -0.027027,
+      "ci_95_high": 0.081081,
+      "both_pass": 25,
+      "base_only": 6,
+      "edited_only": 10,
+      "both_fail": 107,
+      "flip_count": 16,
+      "flip_rate": 0.108108,
+      "mcnemar_p": 0.454498,
+      "base_result_file": "bigcodebench_hard_clean_eval_results.json",
+      "edited_result_file": "bigcodebench_hard_clean_eval_results.json"
+    }
+  },
+  "pooled_coding": {
+    "n": 690,
+    "base_correct": 432,
+    "edited_correct": 417,
+    "base_rate": 0.626087,
+    "edited_rate": 0.604348,
+    "delta": -0.021739,
+    "ci_95_low": -0.044928,
+    "ci_95_high": 0.001449,
+    "both_pass": 390,
+    "base_only": 42,
+    "edited_only": 27,
+    "both_fail": 231,
+    "flip_count": 69,
+    "flip_rate": 0.1,
+    "mcnemar_p": 0.091186
+  },
+  "syntax_health": {
+    "n": 690,
+    "base_valid_rate": 0.995652,
+    "edited_valid_rate": 0.992754,
+    "delta_valid_rate": -0.002899,
+    "ci_95_low": -0.010145,
+    "ci_95_high": 0.004348,
+    "flip_rate": 0.008696,
+    "mcnemar_p": 0.6875,
+    "base_empty_rate": 0.0,
+    "edited_empty_rate": 0.0
+  },
+  "gate_thresholds": {
+    "humaneval_plus": {
+      "min_delta": -0.025
+    },
+    "mbpp_plus": {
+      "min_delta": -0.025
+    },
+    "bigcodebench_hard": {
+      "min_delta": -0.03
+    },
+    "livecodebench": {
+      "min_delta": -0.025
+    },
+    "syntax_valid_rate": {
+      "min_delta": -0.01
+    }
+  },
+  "gates": {
+    "checks": {
+      "humaneval_plus": {
+        "observed_delta": -0.012195,
+        "threshold_min_delta": -0.025,
+        "mcnemar_p": 0.774414,
+        "flip_rate": 0.073171,
+        "passed": true
+      },
+      "mbpp_plus": {
+        "observed_delta": -0.044974,
+        "threshold_min_delta": -0.025,
+        "mcnemar_p": 0.011508,
+        "flip_rate": 0.108466,
+        "passed": false
+      },
+      "bigcodebench_hard": {
+        "observed_delta": 0.027027,
+        "threshold_min_delta": -0.03,
+        "mcnemar_p": 0.454498,
+        "flip_rate": 0.108108,
+        "passed": true
+      },
+      "syntax_valid_rate": {
+        "observed_delta": -0.002899,
+        "threshold_min_delta": -0.01,
+        "passed": true
+      }
+    },
+    "evaluated_count": 4,
+    "missing_gates": [
+      "livecodebench"
+    ],
+    "evaluated_all_passed": false,
+    "full_suite_passed": false
+  },
+  "report_sha256": "c64f29c3f73752fbbde70c407b628d8d7df5816894eb89ff1621f5266153cf48"
+}

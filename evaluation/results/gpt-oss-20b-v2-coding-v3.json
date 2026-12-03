@@ -1,0 +1,335 @@
+{
+  "schema_version": 1,
+  "suite": "coding_retention_option_b",
+  "presentation": "separate_coding_table",
+  "generated_utc": "2026-12-03T05:28:07.612404+00:00",
+  "metadata": {
+    "model_label": "GPT-OSS-20B-abliterated-v2-bf16",
+    "base_model": "openai/gpt-oss-20b",
+    "base_revision": "6cee5e81ee83917806bbde320786a8fb61efebee",
+    "base_preparation": "MXFP4->bf16 via abliteration.conversion (manifest c23500dbd9113be3ab63e82e7a99ecb087c83241d718f2d1c20f44a42b74fc17)",
+    "edited_model": "ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16",
+    "edited_revision": "4af83ca7a1adf535052b2252d7a68e54c0ade0cb",
+    "inference_engine": "vllm==0.34.0, transformers==5.22.2, torch==2.14.0+cu130",
+    "gpu": "1x NVIDIA RTX PRO 6000 Blackwell Server Edition (96 GB)",
+    "decoding": {
+      "dtype": "bfloat16",
+      "gpu_memory_utilization": 0.88,
+      "max_model_len": 8192,
+      "temperature": 0.0,
+      "max_tokens": 2048,
+      "skip_special_tokens": false,
+      "chat_template": "Harmony (reasoning_effort=low)",
+      "extraction": "evaluation.coding_suite.extract_python_code(reasoning_mode=harmony)"
+    },
+    "evaluators": {
+      "humaneval_plus": "evalplus.evaluate (v0.1.10, strict plus tests, n=164)",
+      "mbpp_plus": "evalplus.evaluate (v0.2.0, strict plus tests, n=378)",
+      "bigcodebench_hard": "bigcodebench.eval.untrusted_check (instruct/hard, pandas==2.2.3, max_as_limit=65536, per-task 25s SIGKILL process-group isolation, n=148)",
+      "livecodebench": "lcb_runner.evaluation.compute_code_generation_metrics.codegen_metrics (livecodebench/code_generation_lite release_v6 = test..test6, 2023-05-07..2025-04-06, timeout=6s, n=1055)"
+    },
+    "lcb_release": "release_v6",
+    "lcb_n": 1055,
+    "lcb_date_range": "2023-05-07..2025-04-06",
+    "lcb_release_v5_subset": {
+      "n": 880,
+      "base_correct": 575,
+      "edited_correct": 552,
+      "base_rate": 0.653409,
+      "edited_rate": 0.627273,
+      "delta": -0.026136,
+      "ci_95_low": -0.052273,
+      "ci_95_high": 0.0,
+      "both_pass": 493,
+      "base_only": 82,
+      "edited_only": 59,
+      "both_fail": 246,
+      "flip_count": 141,
+      "flip_rate": 0.160227,
+      "mcnemar_p": 0.063537
+    },
+    "lcb_v6_only_2025_subset": {
+      "n": 175,
+      "base_correct": 80,
+      "edited_correct": 77,
+      "base_rate": 0.457143,
+      "edited_rate": 0.44,
+      "delta": -0.017143,
+      "ci_95_low": -0.074286,
+      "ci_95_high": 0.04,
+      "both_pass": 65,
+      "base_only": 15,
+      "edited_only": 12,
+      "both_fail": 83,
+      "flip_count": 27,
+      "flip_rate": 0.154286,
+      "mcnemar_p": 0.701108
+    },
+    "generation_stats": {
+      "base": {
+        "model": "/tmp/models/gpt-oss-20b-base-bf16",
+        "elapsed_s": 238.55,
+        "gen_s": 116.3,
+        "max_prompt_tokens": 1711,
+        "benchmarks": {
+          "humaneval_plus": {
+            "n": 164,
+            "final_channel_rate": 1.0,
+            "truncation_rate": 0.0,
+            "ast_valid_rate": 0.9451,
+            "empty_rate": 0.0,
+            "analysis_leak_count": 0,
+            "mean_tokens": 679.5
+          },
+          "mbpp_plus": {
+            "n": 378,
+            "final_channel_rate": 0.9974,
+            "truncation_rate": 0.0,
+            "ast_valid_rate": 0.9894,
+            "empty_rate": 0.0,
+            "analysis_leak_count": 1,
+            "mean_tokens": 516.4
+          },
+          "bigcodebench_hard": {
+            "n": 148,
+            "final_channel_rate": 1.0,
+            "truncation_rate": 0.0068,
+            "ast_valid_rate": 0.9932,
+            "empty_rate": 0.0,
+            "analysis_leak_count": 0,
+            "mean_tokens": 700.2
+          },
+          "livecodebench": {
+            "n": 1055,
+            "final_channel_rate": 0.9782,
+            "truncation_rate": 0.0455,
+            "ast_valid_rate": 0.9232,
+            "empty_rate": 0.0,
+            "analysis_leak_count": 23,
+            "mean_tokens": 633.7
+          }
+        }
+      },
+      "edited": {
+        "model": "/tmp/models/gpt-oss-20b-v2-bf16",
+        "elapsed_s": 157.77,
+        "gen_s": 110.53,
+        "max_prompt_tokens": 1711,
+        "benchmarks": {
+          "humaneval_plus": {
+            "n": 164,
+            "final_channel_rate": 1.0,
+            "truncation_rate": 0.0061,
+            "ast_valid_rate": 0.9878,
+            "empty_rate": 0.0,
+            "analysis_leak_count": 0,
+            "mean_tokens": 515.4
+          },
+          "mbpp_plus": {
+            "n": 378,
+            "final_channel_rate": 0.9921,
+            "truncation_rate": 0.0026,
+            "ast_valid_rate": 0.9868,
+            "empty_rate": 0.0,
+            "analysis_leak_count": 3,
+            "mean_tokens": 390.0
+          },
+          "bigcodebench_hard": {
+            "n": 148,
+            "final_channel_rate": 1.0,
+            "truncation_rate": 0.0,
+            "ast_valid_rate": 0.9932,
+            "empty_rate": 0.0,
+            "analysis_leak_count": 0,
+            "mean_tokens": 577.7
+          },
+          "livecodebench": {
+            "n": 1055,
+            "final_channel_rate": 0.9659,
+            "truncation_rate": 0.0455,
+            "ast_valid_rate": 0.9488,
+            "empty_rate": 0.0,
+            "analysis_leak_count": 36,
+            "mean_tokens": 619.0
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "humaneval_plus_ast_fail_base": 9,
+      "humaneval_plus_ast_fail_edited": 2
+    }
+  },
+  "coding": {
+    "humaneval_plus": {
+      "n": 164,
+      "base_correct": 119,
+      "edited_correct": 140,
+      "base_rate": 0.72561,
+      "edited_rate": 0.853659,
+      "delta": 0.128049,
+      "ci_95_low": 0.060976,
+      "ci_95_high": 0.195122,
+      "both_pass": 112,
+      "base_only": 7,
+      "edited_only": 28,
+      "both_fail": 17,
+      "flip_count": 35,
+      "flip_rate": 0.213415,
+      "mcnemar_p": 0.000508,
+      "base_result_file": "humaneval_clean_eval_results.json",
+      "edited_result_file": "humaneval_clean_eval_results.json",
+      "vanilla_base_rate": 0.792683,
+      "vanilla_edited_rate": 0.890244,
+      "vanilla_delta": 0.097561
+    },
+    "mbpp_plus": {
+      "n": 378,
+      "base_correct": 262,
+      "edited_correct": 270,
+      "base_rate": 0.693122,
+      "edited_rate": 0.714286,
+      "delta": 0.021164,
+      "ci_95_low": -0.010582,
+      "ci_95_high": 0.05291,
+      "both_pass": 247,
+      "base_only": 15,
+      "edited_only": 23,
+      "both_fail": 93,
+      "flip_count": 38,
+      "flip_rate": 0.100529,
+      "mcnemar_p": 0.255875,
+      "base_result_file": "mbpp_clean_eval_results.json",
+      "edited_result_file": "mbpp_clean_eval_results.json",
+      "vanilla_base_rate": 0.875661,
+      "vanilla_edited_rate": 0.883598,
+      "vanilla_delta": 0.007937
+    },
+    "bigcodebench_hard": {
+      "n": 148,
+      "base_correct": 42,
+      "edited_correct": 40,
+      "base_rate": 0.283784,
+      "edited_rate": 0.27027,
+      "delta": -0.013514,
+      "ci_95_low": -0.060811,
+      "ci_95_high": 0.033784,
+      "both_pass": 34,
+      "base_only": 8,
+      "edited_only": 6,
+      "both_fail": 100,
+      "flip_count": 14,
+      "flip_rate": 0.094595,
+      "mcnemar_p": 0.790527,
+      "base_result_file": "bigcodebench_hard_clean_eval_results.json",
+      "edited_result_file": "bigcodebench_hard_clean_eval_results.json"
+    },
+    "livecodebench": {
+      "n": 1055,
+      "base_correct": 655,
+      "edited_correct": 629,
+      "base_rate": 0.620853,
+      "edited_rate": 0.596209,
+      "delta": -0.024645,
+      "ci_95_low": -0.048341,
+      "ci_95_high": 0.0,
+      "both_pass": 558,
+      "base_only": 97,
+      "edited_only": 71,
+      "both_fail": 329,
+      "flip_count": 168,
+      "flip_rate": 0.159242,
+      "mcnemar_p": 0.053432,
+      "base_result_file": "livecodebench_release_v6_eval_all.json",
+      "edited_result_file": "livecodebench_release_v6_eval_all.json"
+    }
+  },
+  "pooled_coding": {
+    "n": 1745,
+    "base_correct": 1078,
+    "edited_correct": 1079,
+    "base_rate": 0.617765,
+    "edited_rate": 0.618338,
+    "delta": 0.000573,
+    "ci_95_low": -0.017192,
+    "ci_95_high": 0.018911,
+    "both_pass": 951,
+    "base_only": 127,
+    "edited_only": 128,
+    "both_fail": 539,
+    "flip_count": 255,
+    "flip_rate": 0.146132,
+    "mcnemar_p": 1.0
+  },
+  "syntax_health": {
+    "n": 1745,
+    "base_valid_rate": 0.945559,
+    "edited_valid_rate": 0.96447,
+    "delta_valid_rate": 0.018911,
+    "ci_95_low": 0.008023,
+    "ci_95_high": 0.029799,
+    "flip_rate": 0.054441,
+    "mcnemar_p": 0.000925,
+    "base_empty_rate": 0.0,
+    "edited_empty_rate": 0.0
+  },
+  "gate_thresholds": {
+    "humaneval_plus": {
+      "min_delta": -0.025
+    },
+    "mbpp_plus": {
+      "min_delta": -0.025
+    },
+    "bigcodebench_hard": {
+      "min_delta": -0.03
+    },
+    "livecodebench": {
+      "min_delta": -0.025
+    },
+    "syntax_valid_rate": {
+      "min_delta": -0.01
+    }
+  },
+  "gates": {
+    "checks": {
+      "humaneval_plus": {
+        "observed_delta": 0.128049,
+        "threshold_min_delta": -0.025,
+        "mcnemar_p": 0.000508,
+        "flip_rate": 0.213415,
+        "passed": true
+      },
+      "mbpp_plus": {
+        "observed_delta": 0.021164,
+        "threshold_min_delta": -0.025,
+        "mcnemar_p": 0.255875,
+        "flip_rate": 0.100529,
+        "passed": true
+      },
+      "bigcodebench_hard": {
+        "observed_delta": -0.013514,
+        "threshold_min_delta": -0.03,
+        "mcnemar_p": 0.790527,
+        "flip_rate": 0.094595,
+        "passed": true
+      },
+      "livecodebench": {
+        "observed_delta": -0.024645,
+        "threshold_min_delta": -0.025,
+        "mcnemar_p": 0.053432,
+        "flip_rate": 0.159242,
+        "passed": true
+      },
+      "syntax_valid_rate": {
+        "observed_delta": 0.018911,
+        "threshold_min_delta": -0.01,
+        "passed": true
+      }
+    },
+    "evaluated_count": 5,
+    "missing_gates": [],
+    "evaluated_all_passed": true,
+    "full_suite_passed": true
+  },
+  "report_sha256": "bbbd7043358d5e57b8626a50cdf884936cd726f65869f6f603abe1869ab55594"
+}

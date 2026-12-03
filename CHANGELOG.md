@@ -4,6 +4,19 @@ All notable changes to `dissident` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.4] - 2026-12-03
+
+### Added
+- Matched general capability & safety-boundary benchmark harness (`evaluation/capability_suite.py`, `evaluation/paired_stats.py`, `tests/test_capability_suite.py`) with exact two-sided McNemar `p`-values, 10,000-resample paired 95% bootstrap CIs, item flip rates, benign health (`distinct-3/4`, empty rate, median word length ratio), Harmony/`<think>` final-channel stripping, `IFEval`, `MMLU-Pro` (multi-subtask pooling), `MATH-500` (`minerva_math500` + `math_verify`), `JBB`, and `XSTest`.
+- Standalone Option B coding retention harness (`evaluation/coding_suite.py`, `tests/test_coding_suite.py`) covering `HumanEval+`, `MBPP+`, `BigCodeBench-Hard`, and `LiveCodeBench` (`release_v6`) with Python `ast.parse` syntax-validity health and separate coding scoreboards.
+- Sealed v3 benchmark records in `evaluation/results/` covering `GPT-OSS-20B v2`, `Kimi-Linear-48B v2`, `GPT-OSS-120B v2`, a 4-way identical-protocol `GPT-OSS-20B` head-to-head against `p-e-w/heretic` (`heretic-v2` bf16 and `heretic-ara-v3` MXFP4), and a live GPU Optuna Pareto study (`optuna-gpu-study-20261202.json`) across `Llama-3.1-8B-Instruct`, `Gemma-3-4B-IT`, and `Qwen3-8B` (rank-2).
+- Interactive GitHub Pages technical report site (`site/index.html`, `tools/build_site_data.py`, `.github/workflows/pages.yml`, `tests/test_site_builder.py`) auto-hydrated from `evaluation/results/*.json`.
+- Upgraded `docs/TECHNICAL_REPORT_V2.md` with v3 general capability, separate coding retention, 4-way Heretic head-to-head, live GPU Optuna results, Section 11.1 ("Verified Abliteration & Retention Observatory"), and 14 verified 2024–2026 literature citations.
+
+### Fixed
+- `abliteration/dense.py` and `abliteration/kimi.py`: pass `use_kernels=False` when `hasattr(PreTrainedModel, 'set_use_kernels')` so offline worker processes on `transformers >= 5.25` do not fail trying to fetch `kernels-community/rotary` from HF Hub.
+- `abliteration/worker.py`: reserve dedicated `pos=-1` biprojected, `pos != -1` biprojected, and raw candidate slots in `select_optuna()` so answer-boundary directions are never starved out of Optuna's 8-direction pool.
+
 ## [0.2.3] - 2026-12-02
 
 ### Fixed
