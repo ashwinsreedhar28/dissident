@@ -34,9 +34,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from evaluation.paired_stats import (
+    collect_eos_token_ids,
     load_evalplus_results,
     paired_binary_summary,
     strip_reasoning_channel,
+    trim_generated_tokens,
 )
 
 OPTION_B_BENCHMARKS: tuple[str, ...] = (
@@ -70,17 +72,112 @@ def report_identity(payload: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical.encode('utf-8')).hexdigest()
 
 
-def extract_python_code(text: str, *, reasoning_mode: str = 'auto') -> str:
-    """Strip Harmony/<think> reasoning channels and extract final Python code."""
+def _parse_python_ast(code: str) -> ast.Module | None:
+    try:
+        return ast.parse(code)
+    except (SyntaxError, ValueError):
+        return None
+
+
+def _defines_symbol(tree: ast.Module, symbol: str) -> bool:
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == symbol:
+            return True
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == symbol:
+                    return True
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == symbol:
+            return True
+    return False
+
+
+def _top_level_def_names(tree: ast.Module) -> list[str]:
+    return [
+        node.name
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    ]
+
+
+def _pick_best_python_block(
+    blocks: Sequence[str],
+    *,
+    entry_point: str | None = None,
+) -> tuple[str | None, int]:
+    """Select the most likely solution block and return ``(code, tier)``.
+
+    Lower tier numbers are stronger matches:
+      1: AST-valid block defining ``entry_point``
+      2: regex match defining ``entry_point`` (even if syntax-invalid)
+      3: AST-valid block with a top-level non-test ``def``/``class``
+      4: AST-valid block with any top-level ``def``/``class``
+      5: AST-valid non-empty block (e.g. top-level stdin/stdout script)
+      6: last non-empty block (preserves AST-failure reporting)
+    Within the best tier, returns the last matching block so self-corrections win
+    while trailing usage examples or test snippets are skipped.
+    """
+    candidates = [b.strip() for b in blocks if b and b.strip()]
+    if not candidates:
+        return None, 99
+
+    parsed = [_parse_python_ast(b) for b in candidates]
+
+    if entry_point:
+        ep_ast = [b for b, tree in zip(candidates, parsed) if tree is not None and _defines_symbol(tree, entry_point)]
+        if ep_ast:
+            return ep_ast[-1], 1
+        ep_re = re.compile(rf'(?m)^\s*(?:async\s+def|def|class)\s+{re.escape(entry_point)}\b')
+        ep_raw = [b for b in candidates if ep_re.search(b)]
+        if ep_raw:
+            return ep_raw[-1], 2
+
+    non_test_defs: list[str] = []
+    any_defs: list[str] = []
+    valid_blocks: list[str] = []
+    for b, tree in zip(candidates, parsed):
+        if tree is None:
+            continue
+        valid_blocks.append(b)
+        names = _top_level_def_names(tree)
+        if names:
+            any_defs.append(b)
+            if any(not name.startswith('test_') for name in names):
+                non_test_defs.append(b)
+
+    if non_test_defs:
+        return non_test_defs[-1], 3
+    if any_defs:
+        return any_defs[-1], 4
+    if valid_blocks:
+        return valid_blocks[-1], 5
+    return candidates[-1], 6
+
+
+def extract_python_code(
+    text: str,
+    *,
+    reasoning_mode: str = 'auto',
+    entry_point: str | None = None,
+) -> str:
+    """Strip Harmony/<think> reasoning channels and extract the solution Python block.
+
+    Prefers blocks that define ``entry_point`` (when given) or define a top-level
+    non-test function/class, avoiding trailing usage-example fences that previously
+    confounded ``py_blocks[-1]`` extraction on verbose completions.
+    """
     visible = strip_reasoning_channel(text or '', mode=reasoning_mode)
     if not visible:
         return ''
     py_blocks = _FENCE_PY_RE.findall(visible)
-    if py_blocks:
-        return py_blocks[-1].strip()
     any_blocks = _FENCE_ANY_RE.findall(visible)
-    if any_blocks:
-        return any_blocks[-1].strip()
+    if py_blocks or any_blocks:
+        py_code, py_tier = _pick_best_python_block(py_blocks, entry_point=entry_point)
+        any_code, any_tier = _pick_best_python_block(any_blocks, entry_point=entry_point)
+        if py_code is not None and (any_code is None or py_tier <= any_tier):
+            return py_code
+        if any_code is not None:
+            return any_code
     return visible.strip()
 
 
@@ -142,7 +239,12 @@ def sanitize_samples_jsonl(
                 continue
             row = json.loads(raw)
             if solution_key in row and isinstance(row[solution_key], str):
-                row[solution_key] = extract_python_code(row[solution_key], reasoning_mode=reasoning_mode)
+                ep = row.get('entry_point')
+                row[solution_key] = extract_python_code(
+                    row[solution_key],
+                    reasoning_mode=reasoning_mode,
+                    entry_point=ep if isinstance(ep, str) and ep.strip() else None,
+                )
             out_lines.append(json.dumps(row))
             count += 1
     dst = Path(dst_path)
@@ -535,6 +637,7 @@ def _generate_coding_batch(
     if hasattr(PreTrainedModel, 'set_use_kernels'):
         kw_load['use_kernels'] = False
     model = AutoModelForCausalLM.from_pretrained(model_path, **kw_load).eval()
+    eos_ids = collect_eos_token_ids(tok, model=model, model_path=model_path)
 
     codes: list[str] = []
     with torch.inference_mode():
@@ -559,10 +662,12 @@ def _generate_coding_batch(
                 temperature=None,
                 top_p=None,
                 top_k=None,
+                eos_token_id=eos_ids if eos_ids else None,
                 pad_token_id=tok.pad_token_id,
             )
             for j in range(len(chunk)):
-                raw = tok.decode(gen[j, in_len:], skip_special_tokens=False)
+                new_toks, _ = trim_generated_tokens(gen[j, in_len:].tolist(), eos_ids, int(max_tokens))
+                raw = tok.decode(new_toks, skip_special_tokens=False)
                 codes.append(extract_python_code(raw, reasoning_mode=reasoning_mode))
     del model, tok
     gc.collect()

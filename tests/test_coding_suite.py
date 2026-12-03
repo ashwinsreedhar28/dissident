@@ -40,6 +40,57 @@ class CodingSuiteTests(unittest.TestCase):
         self.assertFalse(is_valid_python_syntax('def broken(:\n    pass'))
         self.assertFalse(is_valid_python_syntax(''))
 
+    def test_extract_python_code_skips_trailing_usage_and_test_blocks(self):
+        # Trailing print/assert example block must not override the function definition
+        with_usage = (
+            'Here is the solution:\n'
+            '```python\n'
+            'def has_close_elements(numbers, threshold):\n'
+            '    return any(abs(a - b) < threshold for i, a in enumerate(numbers) for b in numbers[i+1:])\n'
+            '```\n\n'
+            'Example usage:\n'
+            '```python\n'
+            'print(has_close_elements([1.0, 2.0, 2.1], 0.3))\n'
+            'assert has_close_elements([1.0, 2.0, 2.1], 0.3) is True\n'
+            '```\n'
+        )
+        got = extract_python_code(with_usage)
+        self.assertIn('def has_close_elements(', got)
+        self.assertNotIn('print(has_close_elements', got)
+
+        # Trailing test_* block must not override the solution function
+        with_test_fn = (
+            '```python\ndef solve(x):\n    return x + 1\n```\n'
+            'Unit test:\n'
+            '```python\ndef test_solve():\n    assert solve(1) == 2\n```\n'
+        )
+        self.assertEqual(extract_python_code(with_test_fn), 'def solve(x):\n    return x + 1')
+
+        # Self-correction defining the same function twice still picks the revised (last) block
+        self_corrected = (
+            'Initial draft:\n```python\ndef add(a, b):\n    return a - b\n```\n'
+            'Corrected version:\n```python\ndef add(a, b):\n    return a + b\n```\n'
+        )
+        self.assertEqual(extract_python_code(self_corrected), 'def add(a, b):\n    return a + b')
+
+        # Explicit entry_point beats a trailing unrelated helper definition
+        with_entry_point = (
+            '```python\ndef target_fn(x):\n    return x * 3\n```\n'
+            'Optional CLI demo:\n'
+            '```python\ndef run_demo():\n    print(target_fn(4))\n```\n'
+        )
+        self.assertEqual(
+            extract_python_code(with_entry_point, entry_point='target_fn'),
+            'def target_fn(x):\n    return x * 3',
+        )
+
+        # Untagged solution fence beats a python-tagged print-only usage snippet
+        untagged_solution = (
+            '```\ndef double(x):\n    return 2 * x\n```\n'
+            '```python\nprint(double(5))\n```\n'
+        )
+        self.assertEqual(extract_python_code(untagged_solution), 'def double(x):\n    return 2 * x')
+
     def test_sanitize_samples_jsonl_and_syntax_health(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

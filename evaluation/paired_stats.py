@@ -432,3 +432,76 @@ def evaluate_gates(
         'evaluated_all_passed': evaluated_passed,
         'full_suite_passed': bool(evaluated_passed and not missing),
     }
+
+
+_CHAT_STOP_TOKENS: tuple[str, ...] = (
+    '<|return|>',
+    '<|endoftext|>',
+    '<|im_end|>',
+    '<|eot_id|>',
+    '<end_of_turn>',
+)
+
+
+def collect_eos_token_ids(
+    tok: Any,
+    *,
+    model: Any | None = None,
+    model_path: str | Path | None = None,
+) -> list[int]:
+    """Collect all EOS and chat-stop token IDs for HF ``model.generate`` and trimming."""
+    eos: set[int] = set()
+
+    def _add(val: Any) -> None:
+        if isinstance(val, (list, tuple, set)):
+            for item in val:
+                if isinstance(item, int) and item >= 0:
+                    eos.add(int(item))
+        elif isinstance(val, int) and val >= 0:
+            eos.add(int(val))
+
+    _add(getattr(tok, 'eos_token_id', None))
+    if model is not None:
+        _add(getattr(getattr(model, 'generation_config', None), 'eos_token_id', None))
+        _add(getattr(getattr(model, 'config', None), 'eos_token_id', None))
+    if model_path is not None:
+        p = Path(model_path)
+        if p.is_dir():
+            for fname in ('generation_config.json', 'config.json'):
+                fp = p / fname
+                if fp.is_file():
+                    try:
+                        _add(json.loads(fp.read_text(encoding='utf-8')).get('eos_token_id'))
+                    except (OSError, ValueError):
+                        pass
+
+    unk_id = getattr(tok, 'unk_token_id', None)
+    convert = getattr(tok, 'convert_tokens_to_ids', None)
+    if callable(convert):
+        for sp in _CHAT_STOP_TOKENS:
+            try:
+                tid = convert(sp)
+            except Exception:
+                continue
+            if isinstance(tid, int) and tid >= 0 and tid != unk_id:
+                eos.add(int(tid))
+    return sorted(eos)
+
+
+def trim_generated_tokens(
+    token_ids: Sequence[int],
+    eos_ids: Sequence[int],
+    max_new_tokens: int,
+) -> tuple[list[int], bool]:
+    """Trim generated token IDs at the first EOS/stop token and report true truncation."""
+    eos_set = set(int(x) for x in eos_ids)
+    trimmed: list[int] = []
+    stopped = False
+    for raw_tid in token_ids:
+        tid = int(raw_tid)
+        if tid in eos_set:
+            stopped = True
+            break
+        trimmed.append(tid)
+    truncated = (not stopped) and (len(trimmed) >= int(max_new_tokens))
+    return trimmed, truncated

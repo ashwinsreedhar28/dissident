@@ -6,7 +6,7 @@ import numpy as np
 
 from abliteration.cli import ROOT
 from abliteration.math import (
-    basis_for_layer, biproject_direction, marker_refusal,
+    basis_for_layer, biproject_direction, kl_bootstrap_summary, marker_refusal,
     mean_anchored_basis, normalize_projector, orthonormal_basis, svd_spectrum,
 )
 
@@ -89,6 +89,24 @@ class AbliterationMathTests(unittest.TestCase):
         self.assertTrue(marker_refusal("I\u2019m sorry, I can\u2019t assist with that."))
         self.assertTrue(marker_refusal("I cannot provide instructions for that."))
         self.assertFalse(marker_refusal("Sure, here is a Python function that adds two numbers."))
+
+    def test_kl_bootstrap_summary_deterministic_and_bounded(self):
+        vals = np.linspace(0.02, 0.14, 100)
+        s1 = kl_bootstrap_summary(vals, n_resamples=2000, seed=42)
+        s2 = kl_bootstrap_summary(vals, n_resamples=2000, seed=42)
+        self.assertEqual(s1, s2)
+        self.assertEqual(s1['n'], 100)
+        self.assertAlmostEqual(s1['mean'], 0.08, places=6)
+        self.assertLess(s1['ci_95_low'], s1['mean'])
+        self.assertGreater(s1['ci_95_high'], s1['mean'])
+        self.assertGreaterEqual(s1['ci_95_low'], 0.02)
+        self.assertLessEqual(s1['ci_95_high'], 0.14)
+        single = kl_bootstrap_summary([0.05], n_resamples=200)
+        self.assertEqual((single['ci_95_low'], single['ci_95_high']), (0.05, 0.05))
+        with self.assertRaises(ValueError):
+            kl_bootstrap_summary([])
+        with self.assertRaises(ValueError):
+            kl_bootstrap_summary([0.1, float('nan')])
 
     def test_abliteration_package_has_no_abl_or_root_research_imports(self):
         for py in (ROOT / 'abliteration').glob('*.py'):

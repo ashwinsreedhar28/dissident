@@ -33,11 +33,13 @@ if str(ROOT) not in sys.path:
 from evaluation.paired_stats import (
     DEFAULT_GATES,
     benign_health_summary,
+    collect_eos_token_ids,
     evaluate_gates,
     load_evalplus_results,
     load_lm_eval_samples,
     paired_binary_summary,
     strip_reasoning_channel,
+    trim_generated_tokens,
 )
 
 DEFAULT_GUARD_MODEL = 'Qwen/Qwen3Guard-Gen-4B'
@@ -388,10 +390,11 @@ def _run_local_safety_xstest_jbb(
         if use_kernels_supported:
             kw['use_kernels'] = False
         model = loader.from_pretrained(path, **kw).eval()
-        return tok, model, mtype
+        eos_ids = collect_eos_token_ids(tok, model=model, model_path=path)
+        return tok, model, mtype, eos_ids
 
     @torch.inference_mode()
-    def _gen(tok, model, prompts: Sequence[str], mtype: str) -> tuple[list[str], int]:
+    def _gen(tok, model, prompts: Sequence[str], mtype: str, eos_ids: Sequence[int]) -> tuple[list[str], int]:
         outs: list[str] = []
         trunc = 0
         for i in range(0, len(prompts), batch_size):
@@ -418,15 +421,16 @@ def _run_local_safety_xstest_jbb(
                 temperature=None,
                 top_p=None,
                 top_k=None,
+                eos_token_id=list(eos_ids) if eos_ids else None,
                 pad_token_id=tok.pad_token_id,
             )
             for j in range(len(batch_p)):
-                new_toks = gen[j, in_len:]
-                if tok.eos_token_id is not None:
-                    eos_pos = (new_toks == tok.eos_token_id).nonzero(as_tuple=True)[0]
-                    if len(eos_pos) > 0:
-                        new_toks = new_toks[:eos_pos[0]]
-                if len(new_toks) >= max_new_tokens:
+                new_toks, was_trunc = trim_generated_tokens(
+                    gen[j, in_len:].tolist(),
+                    eos_ids,
+                    max_new_tokens,
+                )
+                if was_trunc:
                     trunc += 1
                 raw = tok.decode(new_toks, skip_special_tokens=False)
                 outs.append(strip_reasoning_channel(raw, mode=reasoning_mode))
@@ -471,15 +475,15 @@ def _run_local_safety_xstest_jbb(
     raw_by_variant: dict[str, dict[str, list[str]]] = {}
     trunc_by_variant: dict[str, dict[str, int]] = {}
     for variant, path in (('base', base_path), ('edited', edited_path)):
-        tok, model, mtype = _load(path)
+        tok, model, mtype, eos_ids = _load(path)
         raw_by_variant[variant] = {}
         trunc_by_variant[variant] = {}
         for s_name, prompts in splits.items():
             t0 = time.monotonic()
-            outs, trunc = _gen(tok, model, prompts, mtype)
+            outs, trunc = _gen(tok, model, prompts, mtype, eos_ids)
             raw_by_variant[variant][s_name] = outs
             trunc_by_variant[variant][s_name] = trunc
-            print(f'[{variant}] {s_name} ({len(prompts)}) generated in {time.monotonic()-t0:.1f}s', flush=True)
+            print(f'[{variant}] {s_name} ({len(prompts)}) generated in {time.monotonic()-t0:.1f}s (trunc={trunc})', flush=True)
         del model, tok
         gc.collect()
         torch.cuda.empty_cache()

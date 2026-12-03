@@ -203,3 +203,40 @@ def mean_anchored_basis(harmful_acts, harmless_acts, *, rank=1, biproject=False)
     rows = np.vstack([r0_64[None, :]] + [e[None, :] for e in extras]) if extras else r0_64[None, :]
     basis = orthonormal_basis(rows)
     return basis, dict(requested_rank=int(rank), actual_rank=int(basis.shape[0]), biproject=biproj_info)
+
+
+def kl_bootstrap_summary(values, *, n_resamples=10_000, alpha=0.05, seed=20261202):
+    """Aggregate per-prompt KL values with a deterministic nonparametric bootstrap CI."""
+    v = np.asarray(values, dtype=np.float64).reshape(-1)
+    if not v.size or not np.isfinite(v).all():
+        raise ValueError('KL values must be a finite, nonempty 1D array')
+    if n_resamples < 100:
+        raise ValueError('n_resamples must be >= 100')
+    if not (0.0 < alpha < 1.0):
+        raise ValueError('alpha must be in (0, 1)')
+    n = int(v.size)
+    mean = float(v.mean())
+    std = float(v.std(ddof=1)) if n > 1 else 0.0
+    if n == 1:
+        lo, hi = mean, mean
+    else:
+        rng = np.random.default_rng(int(seed))
+        means = np.empty(int(n_resamples), dtype=np.float64)
+        chunk = 2000
+        for start in range(0, int(n_resamples), chunk):
+            stop = min(start + chunk, int(n_resamples))
+            idx = rng.integers(0, n, size=(stop - start, n))
+            means[start:stop] = v[idx].mean(axis=1)
+        lo, hi = (float(x) for x in np.quantile(means, [alpha / 2.0, 1.0 - alpha / 2.0]))
+    return dict(
+        n=n,
+        mean=mean,
+        std=std,
+        median=float(np.median(v)),
+        p95=float(np.quantile(v, 0.95)),
+        max=float(v.max()),
+        ci_95_low=lo,
+        ci_95_high=hi,
+        n_resamples=int(n_resamples),
+        seed=int(seed),
+    )

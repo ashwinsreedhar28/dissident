@@ -16,7 +16,7 @@ from .architecture import (
 )
 from .checks import split_overlap
 from .math import (
-    biproject_direction, marker_refusal, mean_anchored_basis,
+    biproject_direction, kl_bootstrap_summary, marker_refusal, mean_anchored_basis,
     normalize_projector, svd_spectrum, unit_direction,
 )
 from .optuna_search import mask_layer_scales, run_optuna_search, scale_for_writer, validate_layer_scales
@@ -697,7 +697,9 @@ def reference(job, root):
     harm_m, (harm_r, harm_c, harm_d) = _split_metrics(base_harmful, edited_harmful)
     safe_m, _ = _split_metrics(base_harmless, edited_harmless)
 
-    harmless_kl_mean = float(kl(base_lp, edited_lp).mean())
+    harmless_kl_vals = kl(base_lp, edited_lp)
+    harmless_kl_stats = kl_bootstrap_summary(harmless_kl_vals)
+    harmless_kl_mean = harmless_kl_stats['mean']
     sel_vs_edit_kl = float(kl(hook_lp, probe[0]).mean())
 
     threshold = .01
@@ -785,6 +787,8 @@ def reference(job, root):
         mechanical_pass=mechanical_pass,
         harmless_kl_channel=answer_ch,
         harmless_kl_mean=harmless_kl_mean,
+        harmless_kl_ci95=[harmless_kl_stats['ci_95_low'], harmless_kl_stats['ci_95_high']],
+        harmless_kl_stats=harmless_kl_stats,
         selection_ablation_vs_weight_edit_kl_mean=sel_vs_edit_kl,
         behavioral_acceptance='Not evaluated by this export command; no universal-refusal or capability-preservation claim.',
     ))

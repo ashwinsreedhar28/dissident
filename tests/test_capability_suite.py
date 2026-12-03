@@ -14,6 +14,7 @@ from evaluation.capability_suite import (
 )
 from evaluation.paired_stats import (
     benign_health_summary,
+    collect_eos_token_ids,
     distinct_n,
     evaluate_gates,
     exact_mcnemar_p,
@@ -21,6 +22,7 @@ from evaluation.paired_stats import (
     load_lm_eval_samples,
     paired_binary_summary,
     strip_reasoning_channel,
+    trim_generated_tokens,
 )
 
 
@@ -253,6 +255,31 @@ class CapabilitySuiteTests(unittest.TestCase):
             ep.write_text('{"eval": {}}', encoding='utf-8')
             with self.assertRaises(ValueError):
                 load_evalplus_results(ep)
+
+    def test_collect_eos_token_ids_and_trim_generated_tokens(self):
+        class _DummyTok:
+            eos_token_id = 2
+            unk_token_id = 0
+
+            def convert_tokens_to_ids(self, tok: str) -> int:
+                return {'<|im_end|>': 163586, '<|endoftext|>': 163584}.get(tok, 0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'generation_config.json').write_text(json.dumps({'eos_token_id': [2, 163586]}), encoding='utf-8')
+            (root / 'config.json').write_text(json.dumps({'eos_token_id': 163585}), encoding='utf-8')
+            eos_ids = collect_eos_token_ids(_DummyTok(), model_path=root)
+            self.assertEqual(eos_ids, [2, 163584, 163585, 163586])
+
+        # Sequence stopped on <|im_end|> then right-padded in a batch to max_new_tokens=8 must NOT count as truncated
+        trimmed, trunc = trim_generated_tokens([10, 20, 30, 163586, 2, 2, 2, 2], eos_ids, max_new_tokens=8)
+        self.assertEqual(trimmed, [10, 20, 30])
+        self.assertFalse(trunc)
+
+        # Sequence with no EOS reaching max_new_tokens=4 counts as truncated
+        trimmed2, trunc2 = trim_generated_tokens([10, 20, 30, 40], eos_ids, max_new_tokens=4)
+        self.assertEqual(trimmed2, [10, 20, 30, 40])
+        self.assertTrue(trunc2)
 
 
 if __name__ == '__main__':
