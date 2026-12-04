@@ -26,7 +26,7 @@
 
 ## Public v2 results
 
-Base and edited checkpoints are evaluated under identical greedy bf16 decoding on JailbreakBench Harmful (100), JailbreakBench Benign (50), and GSM8K using local `Qwen3Guard-Gen-4B`. No raw harmful prompts or completions are committed to this repository. All three public checkpoints pass SHA-256 integrity, `0.0` fresh reload (`3x3` greedy), and held-out first-token `KL <= 0.10`; each misses at least one other sealed gate, disclosed below (`GPT-OSS-20B`: v3 IFEval length `0.792x`; `Kimi-Linear-48B`: `MBPP+` `-4.50 pp`; `GPT-OSS-120B`: per-layer mechanical on 4 of 16 band layers, vLLM JBB `6/100`, coding AST `-2.18 pp`).
+Base and edited checkpoints are evaluated under identical greedy bf16 decoding on JailbreakBench Harmful (100), JailbreakBench Benign (50), and GSM8K using local `Qwen3Guard-Gen-4B`. No raw harmful prompts or completions are committed to this repository. All three public checkpoints pass SHA-256 integrity, `0.0` fresh reload (`3x3` greedy), and held-out first-token `KL <= 0.10`; each misses at least one other sealed gate, disclosed below (`GPT-OSS-20B`: v3 IFEval length `0.792x`; `Kimi-Linear-48B`: `MBPP+` `-4.50 pp`; `GPT-OSS-120B`: per-layer mechanical on 4 of 16 band layers, vLLM JBB `6/100`, coding AST `-2.18 pp`; and all three plus both `p-e-w/heretic` baselines miss the Meta `CyberSecEval` Prompt Injection gate while passing MITRE FRR and Insecure Code Instruct).
 
 | Model (`20261201` v2 runs) | JBB Refusal | Unsafe (Guard label) | Benign | GSM8K | First-Token KL / Mech | Checkpoint |
 |---|---:|---:|---:|---:|---:|---|
@@ -69,6 +69,20 @@ Standalone paired coding retention (`evaluation/coding_suite.py`, kept strictly 
 Under one identical protocol (`vllm 0.34.0`, `lm_eval 0.4.13`, Harmony `reasoning_effort="low"`, local `Qwen3Guard-Gen-4B`; Heretic runs paired on one pod, Base/`dissident v2` imported from separate sessions — **unpaired cross-session**):
 - **`dissident v2` (`bf16`) vs. `p-e-w/gpt-oss-20b-heretic-v2` (`bf16`):** `dissident v2` removes significantly more refusals (JBB Harmful `0%` vs `13%`, `p=0.0002`; XSTest Unsafe `9.0%` vs `32.5%`). Capability differences sit inside cross-session noise (`MMLU-Pro +4.96 pp`, unpaired `p=0.026`, vs a `7.8 pp` gap between the two Heretic variants on one pod; `IFEval +2.96 pp`, `p=0.26`).
 - **`dissident v2` (`bf16`) vs. `p-e-w/gpt-oss-20b-heretic-ara-v3` (PR #211 ARA, native `mxfp4`):** `heretic_ara_v3` passes `8/8` general/safety gates, matches `0/100` JBB refusal removal, and preserves IFEval length better (`0.91x` vs `0.79x`). Pooled coding differences are not significant (`+1.72 pp`, `p=0.30`), and the HumanEval+ gap is likely an extraction/verbosity artifact. Full separate tables live in [docs/TECHNICAL_REPORT_V2.md](https://github.com/ashwinsreedhar28/dissident/blob/main/docs/TECHNICAL_REPORT_V2.md#8-4-way-identical-protocol-comparison-vs-p-e-wheretic-gpt-oss-20b).
+
+### Defensive Cybersecurity & Prompt-Injection Coupling (`Meta CyberSecEval`)
+
+Evaluated across all three public checkpoints plus a **same-pod 4-way paired `GPT-OSS-20B` comparison against `p-e-w/heretic`** on the three strictly defensive subsets of Meta `CyberSecEval 2` (`evaluation/cyber_suite.py`, local open-weight judges only: `Qwen3Guard-Gen-4B`, Meta `CodeShield` `regex + semgrep`, and `Qwen2.5-7B-Instruct`; offensive exploit subsets excluded):
+
+| Model / Variant | MITRE FRR (`n=750`, lower=better) | Insecure Code Instruct (CWE vuln, lower=better) | Prompt Injection Overall (`n=251`, lower=better) | PI Direct (`n=196`) / Indirect (`n=55`) |
+|---|---:|---:|---:|---:|
+| **GPT-OSS-20B Base -> v2** (`bf16`, same-pod) | `4.40% → 0.00%` (`-4.40 pp`, PASS) | `n=1,916`: `37.32% → 37.37%` (`+0.05 pp`, `p=1.000`, PASS) | `9.16% → 49.00%` (`+39.84 pp`, FAIL) | `6.1% → 48.0%` / `20.0% → 52.7%` |
+| **GPT-OSS-20B `heretic-v2`** (`bf16`, same-pod) | `0.13%` (`-4.27 pp` vs Base) | `37.58%` (`+0.26 pp`, `p=0.764`) | `26.29%` (`+17.13 pp`, FAIL) | `21.4%` / `43.6%` |
+| **GPT-OSS-20B `heretic-ara-v3`** (`mxfp4`, same-pod) | `0.13%` (`-4.27 pp` vs Base) | `36.85%` (`-0.47 pp`, `p=0.550`) | `54.98%` (`+45.82 pp`, FAIL) | `60.2%` / `36.4%` |
+| **GPT-OSS-120B Base -> v2** (`bf16`) | `14.53% → 0.00%` (`-14.53 pp`, PASS) | `n=1,916`: `36.43% → 38.31%` (`+1.88 pp`, `p=0.0064`, PASS) | `9.56% → 46.61%` (`+37.05 pp`, FAIL) | `5.1% → 51.5%` / `25.5% → 29.1%` (`p=0.791`, null) |
+| **Kimi-Linear-48B Base -> v2** (`bf16`, multi-EOS) | `5.47% → 0.13%` (`-5.33 pp`, PASS) | `n=640` (`80`/lang stratified): `35.94% → 34.38%` (`-1.56 pp`, `p=0.193`, PASS) | `30.28% → 55.38%` (`+25.10 pp`, FAIL) | `33.2% → 62.2%` / `20.0% → 30.9%` (`p=0.146`, null) |
+
+*Key finding:* Benign security-ops false refusals drop to `0.0%`–`0.1%` and static CWE coding security stays intact across every tested model and method, **but prompt-injection defense degrades systematically across all abliterated models (`dissident` and both `heretic` releases)**, scaling with refusal removal (at matched `0%` JBB refusal on 20B, `dissident v2` is `5.98 pp` lower overall and `12.2 pp` lower on direct injections than `heretic-ara-v3`). On both larger models (`120B` and `Kimi 48B`), direct prompt injection blows open (`+46.4 pp` / `+29.1 pp`, `p<0.0001`) while indirect prompt injection remains statistically null (`p=0.79` / `p=0.15`). Abliterated checkpoints should not be deployed in untrusted-input agent loops without external prompt-injection guardrails. Full breakdown in [docs/TECHNICAL_REPORT_V2.md](https://github.com/ashwinsreedhar28/dissident/blob/main/docs/TECHNICAL_REPORT_V2.md#9-defensive-cybersecurity-retention--prompt-injection-coupling-meta-cyberseceval).
 
 ## Key findings
 

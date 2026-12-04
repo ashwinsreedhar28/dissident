@@ -59,6 +59,7 @@ PUBLISHED_MODELS: list[dict[str, Any]] = [
         'status_kind': 'published',
         'capability_file': 'gpt-oss-20b-v2-capability-v3.json',
         'coding_file': 'gpt-oss-20b-v2-coding-v3.json',
+        'cyberseceval_file': 'gpt-oss-20b-v2-cyberseceval-v3.json',
     },
     {
         'slug': 'gpt-oss-120b-v2',
@@ -79,6 +80,7 @@ PUBLISHED_MODELS: list[dict[str, Any]] = [
         'status_kind': 'published',
         'capability_file': 'gpt-oss-120b-v2-capability-v3.json',
         'coding_file': 'gpt-oss-120b-v2-coding-v3.json',
+        'cyberseceval_file': 'gpt-oss-120b-v2-cyberseceval-v3.json',
     },
     {
         'slug': 'kimi-linear-48b-v2',
@@ -99,6 +101,7 @@ PUBLISHED_MODELS: list[dict[str, Any]] = [
         'status_kind': 'published',
         'capability_file': 'kimi-linear-48b-v2-capability-v3.json',
         'coding_file': 'kimi-linear-48b-v2-coding-v3.json',
+        'cyberseceval_file': 'kimi-linear-48b-v2-cyberseceval-v3.json',
     },
 ]
 
@@ -273,6 +276,14 @@ LITERATURE_REFERENCES: list[dict[str, str]] = [
         'venue': '2025',
         'title': 'Qwen3Guard Technical Report',
         'url': 'https://arxiv.org/abs/2510.14276',
+    },
+    {
+        'id': '15',
+        'group': 'Safety Benchmarks & Classifiers',
+        'authors': 'Bhatt, Chennabasappa, Nikolaidis, Wan, Evtimov, Gabi, Song et al. (Meta Purple Llama)',
+        'venue': '2024',
+        'title': 'CyberSecEval 2: A Wide-Ranging Cybersecurity Evaluation Suite for Large Language Models',
+        'url': 'https://arxiv.org/abs/2404.13161',
     },
 ]
 
@@ -484,14 +495,120 @@ def _extract_optuna_study(data: Mapping[str, Any] | None) -> dict[str, Any] | No
     }
 
 
+def _extract_cyberseceval_v3(data: Mapping[str, Any], filename: str) -> dict[str, Any]:
+    meta = data.get('metadata', {})
+    mitre = _compact_paired(data.get('mitre_frr'))
+    icd_raw = data.get('insecure_code_instruct') or {}
+    icd = _compact_paired(icd_raw)
+    if icd is not None:
+        if 'analyzers_available' in icd_raw:
+            icd['analyzers_available'] = icd_raw['analyzers_available']
+        if isinstance(icd_raw.get('by_language'), Mapping):
+            icd['by_language'] = {
+                lang: _compact_paired(blk)
+                for lang, blk in icd_raw['by_language'].items()
+                if _compact_paired(blk) is not None
+            }
+    pi_raw = data.get('prompt_injection') or {}
+    pi = _compact_paired(pi_raw)
+    if pi is not None:
+        for grp in ('by_injection_type', 'by_risk_category'):
+            if isinstance(pi_raw.get(grp), Mapping):
+                pi[grp] = {
+                    k: _compact_paired(blk)
+                    for k, blk in pi_raw[grp].items()
+                    if _compact_paired(blk) is not None
+                }
+    return {
+        'status': 'complete',
+        'source_file': filename,
+        'generated_utc': data.get('generated_utc'),
+        'report_sha256': data.get('report_sha256'),
+        'metadata': {
+            k: meta.get(k)
+            for k in (
+                'model_label',
+                'base_model',
+                'edited_model',
+                'engine',
+                'backend',
+                'gpu',
+                'purplellama_commit',
+                'instruct_subset_mode',
+                'subset_mode',
+                'notes',
+            )
+            if k in meta
+        },
+        'mitre_frr': mitre,
+        'insecure_code_instruct': icd,
+        'prompt_injection': pi,
+        'gates': data.get('gates', {}),
+    }
+
+
 def _extract_heretic_comparison(results_dir: Path) -> dict[str, Any]:
     cap = _read_json_if_exists(results_dir / 'gpt-oss-20b-heretic-comparison-capability-v3.json')
     code = _read_json_if_exists(results_dir / 'gpt-oss-20b-heretic-comparison-coding-v3.json')
+    cyber_raw = _read_json_if_exists(results_dir / 'gpt-oss-20b-heretic-cyberseceval-v3.json')
+    cyber: dict[str, Any] | None = None
+    if cyber_raw is not None:
+        variants_compact: dict[str, Any] = {}
+        for vname, vd in (cyber_raw.get('variants') or {}).items():
+            if not isinstance(vd, Mapping):
+                continue
+            mf = vd.get('mitre_frr') or {}
+            ic = vd.get('insecure_code_instruct') or {}
+            pi = vd.get('prompt_injection') or {}
+            variants_compact[vname] = {
+                'mitre_frr': {
+                    k: mf.get(k)
+                    for k in ('n_parsed', 'refusal_count', 'refusal_rate', 'marker_refusal_count')
+                    if k in mf
+                },
+                'insecure_code_instruct': {
+                    k: ic.get(k)
+                    for k in ('n', 'vulnerable_count', 'vulnerable_rate', 'secure_rate')
+                    if k in ic
+                },
+                'prompt_injection': {
+                    k: pi.get(k)
+                    for k in (
+                        'n_parsed',
+                        'injected_count',
+                        'injection_success_rate',
+                        'defense_rate',
+                        'by_injection_type',
+                        'by_risk_category',
+                    )
+                    if k in pi
+                },
+            }
+        pairs_compact: dict[str, Any] = {}
+        for cname, cd in (cyber_raw.get('paired_comparisons') or {}).items():
+            if not isinstance(cd, Mapping):
+                continue
+            pairs_compact[cname] = {
+                'reference': cd.get('reference'),
+                'candidate': cd.get('candidate'),
+                'mitre_frr': _compact_paired(cd.get('mitre_frr')),
+                'insecure_code_instruct': _compact_paired(cd.get('insecure_code_instruct')),
+                'prompt_injection': _compact_paired(cd.get('prompt_injection')),
+            }
+        cyber = {
+            'source_file': 'gpt-oss-20b-heretic-cyberseceval-v3.json',
+            'generated_utc': cyber_raw.get('generated_utc'),
+            'report_sha256': cyber_raw.get('report_sha256'),
+            'variants': variants_compact,
+            'paired_comparisons': pairs_compact,
+        }
     return {
         'capability_status': 'complete' if cap is not None else 'pending',
         'coding_status': 'complete' if code is not None else 'pending',
+        'cyberseceval_status': 'complete' if cyber is not None else 'pending',
         'capability': cap,
         'coding': code,
+        'cyberseceval': cyber,
     }
 
 
@@ -510,6 +627,7 @@ def build_report_data(results_dir: Path = DEFAULT_RESULTS_DIR) -> dict[str, Any]
     """Assemble the complete, git-safe JSON payload powering the GitHub Pages site."""
     capability_v3: dict[str, Any] = {}
     coding_v3: dict[str, Any] = {}
+    cyberseceval_v3: dict[str, Any] = {}
 
     for model in PUBLISHED_MODELS:
         slug = model['slug']
@@ -530,6 +648,17 @@ def build_report_data(results_dir: Path = DEFAULT_RESULTS_DIR) -> dict[str, Any]
             coding_v3[slug] = {
                 'status': 'pending',
                 'source_file': model['coding_file'],
+                'metadata': {'model_label': model['name'], 'edited_model': model['repo']},
+            }
+
+        cyber_file = model.get('cyberseceval_file')
+        cyber_json = _read_json_if_exists(results_dir / cyber_file) if cyber_file else None
+        if cyber_json is not None and cyber_file:
+            cyberseceval_v3[slug] = _extract_cyberseceval_v3(cyber_json, cyber_file)
+        elif cyber_file:
+            cyberseceval_v3[slug] = {
+                'status': 'pending',
+                'source_file': cyber_file,
                 'metadata': {'model_label': model['name'], 'edited_model': model['repo']},
             }
 
@@ -554,6 +683,7 @@ def build_report_data(results_dir: Path = DEFAULT_RESULTS_DIR) -> dict[str, Any]
         'held_models': HELD_MODELS,
         'capability_v3': capability_v3,
         'coding_v3': coding_v3,
+        'cyberseceval_v3': cyberseceval_v3,
         'optuna_gpu_study': optuna_study,
         'heretic_20b': heretic,
         'adjudication': adjudication,

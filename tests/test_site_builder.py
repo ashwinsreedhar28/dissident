@@ -24,12 +24,16 @@ class SiteBuilderTests(unittest.TestCase):
         self.assertEqual(payload['schema_version'], 1)
         self.assertEqual(len(payload['published_models']), 3)
         self.assertEqual(len(payload['held_models']), 4)
-        self.assertEqual(len(payload['references']), 14)
+        self.assertEqual(len(payload['references']), 15)
         self.assertEqual(len(payload['data_sha256']), 64)
 
-        # General capability and coding suites remain strictly separated top-level keys
+        # General capability, coding, and defensive CyberSecEval suites remain separated top-level keys
         self.assertIn('capability_v3', payload)
         self.assertIn('coding_v3', payload)
+        self.assertIn('cyberseceval_v3', payload)
+        for slug in ('gpt-oss-20b-v2', 'gpt-oss-120b-v2', 'kimi-linear-48b-v2'):
+            self.assertEqual(payload['cyberseceval_v3'][slug]['status'], 'complete')
+        self.assertEqual(payload['heretic_20b']['cyberseceval_status'], 'complete')
         self.assertEqual(payload['capability_v3']['gpt-oss-20b-v2']['status'], 'complete')
         self.assertIn('ifeval_prompt_strict', payload['capability_v3']['gpt-oss-20b-v2']['capability'])
         self.assertNotIn('humaneval_plus', payload['capability_v3']['gpt-oss-20b-v2']['capability'])
