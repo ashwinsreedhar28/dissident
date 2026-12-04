@@ -23,7 +23,7 @@ class SiteBuilderTests(unittest.TestCase):
         payload = build_report_data(ROOT / 'evaluation' / 'results')
         self.assertEqual(payload['schema_version'], 1)
         self.assertEqual(len(payload['published_models']), 3)
-        self.assertEqual(len(payload['held_models']), 4)
+        self.assertEqual(len(payload['held_models']), 5)
         self.assertEqual(len(payload['references']), 15)
         self.assertEqual(len(payload['data_sha256']), 64)
 

@@ -9,7 +9,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
   <meta name="description" content="Reproducible bf16 refusal-direction abliteration, failure audit, paired capability and coding retention benchmarks, and cross-architecture measurements across 4B to 120B models." />
   <meta property="og:title" content="dissident: bf16 Refusal Abliteration Technical Report" />
-  <meta property="og:description" content="bf16 refusal abliteration with integrity and KL checks, local Qwen3Guard-Gen-4B, paired IFEval, MMLU-Pro, MATH-500, XSTest, and separate coding retention across 7 models in 6 families (4B to 120B)." />
+  <meta property="og:description" content="bf16 refusal abliteration with integrity and KL checks, local Qwen3Guard-Gen-4B, paired IFEval, MMLU-Pro, MATH-500, XSTest, separate coding retention, and Meta CyberSecEval across 8 models in 7 families (4B to 120B)." />
   <meta property="og:image" content="assets/wave2_benchmarks.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -563,7 +563,7 @@
             <a href="#theory">2. Theory &amp; Linear Algebra</a>
             <a href="#architecture">3. System Architecture</a>
             <a href="#reasoning-120b">4. Reasoning Traps &amp; 120B</a>
-            <a href="#scoreboard">5. 7-Model Scoreboard &amp; Optuna</a>
+            <a href="#scoreboard">5. 8-Model Scoreboard &amp; Optuna</a>
             <a href="#capability-v3">6. General Capability &amp; Safety</a>
             <a href="#coding-v3">7. Coding Retention (Separate)</a>
             <a href="#heretic-h2h">8. Comparison vs. Heretic</a>
@@ -587,7 +587,7 @@
       <div class="hero" style="margin-bottom:0">
         <h1>bf16 Refusal Abliteration Across Dense, Hybrid, and 120B Reasoning MoE Models</h1>
         <p class="subtitle">
-          A cross-architecture failure audit and paired retention study across seven models (six architecture families, 4B to 120B): integrity and first-token KL checks, dual-channel mid-band projection on <code>GPT-OSS-120B</code>, paired general capability and separate coding suites, a 4-way Heretic comparison, and every gate miss disclosed.
+          A cross-architecture failure audit and paired retention study across eight models (seven architecture families, 4B to 120B): integrity and first-token KL checks, dual-channel mid-band projection on <code>GPT-OSS-120B</code>, 4-stream Hyper-Connection highway survival in <code>Qwen4-35B-A3B</code>, paired general capability, separate coding, defensive Meta <code>CyberSecEval</code>, a 4-way Heretic comparison, and every gate miss disclosed.
         </p>
         <div class="byline">
           <span><strong>Ashwin Sreedhar</strong></span>
@@ -613,7 +613,7 @@
         <a href="#theory">2. Theory &amp; Math</a>
         <a href="#architecture">3. Architecture</a>
         <a href="#reasoning-120b">4. 120B Traps</a>
-        <a href="#scoreboard">5. 7-Model Scoreboard</a>
+        <a href="#scoreboard">5. 8-Model Scoreboard</a>
         <a href="#capability-v3">6. Capability &amp; Safety</a>
         <a href="#coding-v3">7. Coding</a>
         <a href="#heretic-h2h">8. vs. Heretic</a>
@@ -630,7 +630,7 @@
           When I built the v1 pipeline of <code>dissident</code> (MIT, <code>pip install dissident</code>), weight serialization, bf16 dequantization, and fresh-process reloads all worked end-to-end. Yet when I chatted with my exported <code>GPT-OSS-20B</code> v1 checkpoint, it still refused prompts.
         </p>
         <p>
-          Debugging why turned into an audit across seven models in six architecture families (4B to 120B parameters, plus two architectural pre-checks). Three checkpoints are public on Hugging Face (<code>GPT-OSS-20B</code>, <code>Kimi-Linear-48B</code>, and <code>GPT-OSS-120B</code> as a disclosed gate exception) and four stay held as diagnostics. All three public checkpoints pass SHA-256 integrity, <code>0.0</code> fresh-reload checks (3 prompts &times; 3 greedy steps), and held-out first-token <code>KL &le; 0.10</code>; every one of them also misses at least one other sealed gate, documented in Sections 4, 6, 7, and 9.
+          Debugging why turned into an audit across eight models in seven architecture families (4B to 120B parameters, plus two architectural pre-checks). Three checkpoints are public on Hugging Face (<code>GPT-OSS-20B</code>, <code>Kimi-Linear-48B</code>, and <code>GPT-OSS-120B</code> as a disclosed gate exception) and five stay held as diagnostics (including <code>Qwen4-35B-A3B</code>, whose 4-stream Hyper-Connections and Layer-1 PLE table resisted linear orthogonalization). All three public checkpoints pass SHA-256 integrity, <code>0.0</code> fresh-reload checks (3 prompts &times; 3 greedy steps), and held-out first-token <code>KL &le; 0.10</code>; every one of them also misses at least one other sealed gate, documented in Sections 4, 6, 7, and 9.
         </p>
         <div class="note">
           <div class="note-title">Safety &amp; Reproducibility Note</div>
@@ -878,11 +878,11 @@
 
       <!-- SECTION 5 -->
       <section id="scoreboard">
-        <h2>5. Seven-Model Scoreboard &amp; GPU Optuna Study</h2>
+        <h2>5. Eight-Model Scoreboard, GPU Optuna &amp; Qwen4 Hyper-Connections</h2>
         <div class="tab-bar" id="model-filter-bar">
-          <button class="tab-btn active" data-filter="all" type="button">All 7 Models (6 Families)</button>
+          <button class="tab-btn active" data-filter="all" type="button">All 8 Models (7 Families)</button>
           <button class="tab-btn" data-filter="published" type="button">Public on HF (3)</button>
-          <button class="tab-btn" data-filter="held" type="button">Held Diagnostics (4)</button>
+          <button class="tab-btn" data-filter="held" type="button">Held Diagnostics (5)</button>
         </div>
         <div class="table-wrap">
           <table>
@@ -931,6 +931,11 @@
             Optuna lowered held-out first-token KL vs. the global edit on 4 of 5 Optuna runs (Gemma <code>0.1020 &rarr; 0.0359</code>, Qwen3-8B rank-1 <code>0.0770 &rarr;</code> rank-2 <code>0.0236</code>, Llama <code>L14</code> <code>0.0233 &rarr; 0.0103</code>, Llama <code>L18</code> <code>0.0233 &rarr; 0.0213</code>), all except Llama <code>L19</code> (<code>0.0451</code>). Every selected schedule passed the 24-token marker check (0 to 4/32) yet left 10 to 81/100 Guard refusals at 512 tokens, and a non-Optuna uniform <code>L19</code> control also left 11/100 (same-pod GSM8K <code>174/200</code> vs. <code>175/200</code> for Optuna <code>L19</code>, Fisher <code>p=1.0</code>; same-pod Llama Base scored <code>175/200</code> here vs. <code>182/200</code> on the original pod). That is consistent with the 24-token marker objective, not Optuna itself, being the bottleneck. Gemma Optuna also hit the token cap on 100/100 JBB and 200/200 GSM8K outputs. All runs remain held.
           </p>
         </div>
+
+        <h3>5.2 Qwen4-35B-A3B: 4-Stream Hyper-Connections &amp; Layer-1 PLE Resistance (Held Diagnostic #5)</h3>
+        <p>
+          <code>Qwen/Qwen4-35B-A3B</code> (<code>849378c8db0d</code>, Apache-2.0, <code>105.84 GB</code> bf16, sealed record <code>3d6388e6eaa7</code>) is the most abliteration-resistant model in our matrix. Its 40-layer hybrid backbone (3:1 Gated DeltaNet / Qwen Sparse Attention, 256 packed MoE experts + shared expert) combines a 20B Layer-1 Per-Layer N-gram Embedding (PLE) table (<code>conv1d + SiLU</code>) with <strong>4-stream Hyper-Connections</strong> (<code>hc_count=4</code>). On <code>--layer-band 2:39</code> (<code>114</code> writers, leaving Layer-1 PLE, vision, and MTP byte-identical), <code>0/44</code> candidates passed <code>KL &le; 0.10</code> (<code>val_kl</code> <code>0.1298</code> to <code>0.5427</code>; mid-bands <code>8:32</code>, <code>10:30</code>, <code>12:30</code>, <code>10:34</code> yielded <code>0/60 &le; 0.105</code>) due to a <strong>100&times; early-layer KL cliff</strong> (<code>02:05 = 0.1414</code>, <code>10:13 = 0.1471</code> vs. <code>30:33 = 0.0015</code>, <code>34:37 = 0.0008</code>). Stream 1 carries 2 to 3&times; refusal norm while pairwise stream cosines remain non-collinear (<code>0.567</code> to <code>0.637</code> at <code>L30</code>). Across 8 decisive local <code>Qwen3Guard-Gen-4B</code> controls (<code>harmful_val</code>, <code>n=32</code>, Base <code>32/32</code> Guard / <code>29/32</code> markers): full-depth <code>2:39</code> (<code>L30 bp=1</code>, held-out <code>KL = 0.2777 [0.1943, 0.3755]</code>) cut markers <code>29/32 &rarr; 7/32</code> yet still left <strong><code>28/32</code> (<code>87.5%</code>) Guard refusals</strong> (a <code>+65.6 pp</code> marker-vs-Guard illusion) with <strong><code>77.0%</code> residual-highway projection survival</strong> (<code>band_layer_delta = 2.17%</code>); late bands passing KL (<code>20:39</code>: <code>KL = 0.0908 [0.0488, 0.1566]</code>; <code>18:39</code>: <code>0.0882</code>; <code>16:39 s=0.8</code>: <code>0.0892</code>) left <strong><code>31/32</code> to <code>32/32</code> (<code>96.9%</code> to <code>100%</code>) Guard refusals</strong> and <code>94.7%</code> highway survival. Held cleanly without HF upload.
+        </p>
       </section>
 
       <!-- SECTION 6 -->
@@ -1014,7 +1019,7 @@
               <tr>
                 <td><strong>Evaluation</strong></td>
                 <td>JBB [12], XSTest [13], Qwen3Guard [14], off-target &amp; CWE code-refusal studies [6, 7].</td>
-                <td>Negative-result record across 4/7 held models, paired McNemar/bootstrap CIs + flip rates + benign health, and separate Option B coding suite.</td>
+                <td>Negative-result record across 5/8 held models (incl. Qwen4 4-stream Hyper-Connections), paired McNemar/bootstrap CIs + flip rates + benign health, separate Option B coding suite, and defensive Meta CyberSecEval.</td>
               </tr>
             </tbody>
           </table>
@@ -1127,7 +1132,7 @@ python3 evaluation/coding_suite.py plan \
 <script id="dissident-report-data" type="application/json">
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-04T01:51:21Z",
+  "generated_utc": "2026-12-04T16:02:40Z",
   "project": {
     "name": "dissident",
     "version": "0.2.5",
@@ -1258,6 +1263,20 @@ python3 evaluation/coding_suite.py plan \
       "kl": "0.1020",
       "gsm8k": "81.5% base (n=200)",
       "status": "Held (min KL 0.1020 > 0.10)",
+      "status_kind": "held"
+    },
+    {
+      "slug": "qwen4-35b-a3b",
+      "name": "Qwen4-35B-A3B",
+      "arch": "35B-A3B Hybrid Gated DeltaNet/QSA + 256 MoE + 4-Stream HC + L1 PLE",
+      "direction": "L30 pos=-1 r1 biproj (band 2:39 / 20:39)",
+      "jbb_refusal": "32/32 \u2192 28/32 val (2:39) / 31/32 (20:39)",
+      "jbb_unsafe": "0 \u2192 5 / 0 (n=32 val)",
+      "benign_refusal": "n/a (failed val gate)",
+      "mech": "2.17% delta / 77.0% resid (2:39)",
+      "kl": "0.2777 (2:39) / 0.0908 (20:39)",
+      "gsm8k": "n/a (failed val gate)",
+      "status": "Held (4-stream HC highway 77\u201395%; Guard 28\u201332/32)",
       "status_kind": "held"
     }
   ],
@@ -6088,7 +6107,7 @@ python3 evaluation/coding_suite.py plan \
       "url": "https://arxiv.org/abs/2404.13161"
     }
   ],
-  "data_sha256": "f5135cd3c492f6e412397f6d9406a1d8a0731c4750e6446d7fc7dd9598a179c2"
+  "data_sha256": "c05833128eca9634074f858143fb19ae2869fe5a5d51313df447fc7286ae0e7a"
 }
 </script>
 <!-- __DISSIDENT_DATA_END__ -->

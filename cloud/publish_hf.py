@@ -26,6 +26,7 @@ SUPPORTED_RELEASE_LICENSES={
     'openai/gpt-oss-120b':'apache-2.0',
     'zai-org/GLM-4.7-Flash':'mit',
     'RecursiveSI/flint':'apache-2.0',
+    'Qwen/Qwen4-35B-A3B':'apache-2.0',
 }
 
 

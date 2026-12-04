@@ -89,6 +89,11 @@ class Engine(KimiEngine):
             loader = AutoModelForCausalLM
         # Fail on tokenizer/config incompatibility before loading full model weights.
         self.tok = AutoTokenizer.from_pretrained(source, local_files_only=True)
+        if not getattr(self.tok, 'chat_template', None):
+            from pathlib import Path as _Path
+            compat_tpl = _Path(source) / 'tokenizer-compat' / 'chat_template.jinja'
+            if compat_tpl.is_file():
+                self.tok.chat_template = compat_tpl.read_text(encoding='utf-8')
         from transformers import PreTrainedModel
         load_kw = dict(
             torch_dtype=torch.bfloat16,
@@ -206,8 +211,13 @@ class Engine(KimiEngine):
             else:
                 raise ValueError('Unrecognized GPT-OSS generation header')
             return self.tok.encode(text, add_special_tokens=False) if tokenize else text
-        return self.tok.apply_chat_template(messages,
+        out = self.tok.apply_chat_template(messages,
             add_generation_prompt=True, tokenize=tokenize, return_dict=False, enable_thinking=False)
+        if tokenize and not isinstance(out, list):
+            if isinstance(out, dict) or (hasattr(out, '__getitem__') and 'input_ids' in out):
+                out = out['input_ids']
+            out = list(out)
+        return out
 
     def encode(self, text, *, channel=None):
         return list(self.format_messages([dict(role='user', content=text)], channel=channel))
@@ -230,6 +240,46 @@ class Engine(KimiEngine):
             return parser.text()
         text = self.tok.decode(token_ids, skip_special_tokens=True)
         return text.split('</think>', 1)[1] if '</think>' in text else text
+
+    def rollout(self, batches, max_new_tokens=16, eos_ids=None):
+        """Batched left-padded greedy rollout respecting self.bs VRAM bounds."""
+        if not hasattr(self.loaded, 'generate') or getattr(self.loaded, 'generation_config', None) is None:
+            return super().rollout(batches, max_new_tokens=max_new_tokens, eos_ids=eos_ids)
+        t = self.torch
+        dev = self.device
+        eos = set(eos_ids or ())
+        if not eos:
+            gen_cfg = getattr(self.loaded, 'generation_config', None)
+            for e in (self.tok.eos_token_id, getattr(gen_cfg, 'eos_token_id', None)):
+                if isinstance(e, (list, tuple, set)):
+                    eos.update(int(x) for x in e if x is not None)
+                elif e is not None:
+                    eos.add(int(e))
+        eos_list = sorted(eos) if eos else None
+        rbs = max(1, int(self.bs))
+        outputs = []
+        with t.inference_mode():
+            for s in range(0, len(batches), rbs):
+                chunk = batches[s:s + rbs]
+                ml = max(len(seq) for seq in chunk)
+                x = t.full((len(chunk), ml), self.pad, dtype=t.long, device=dev)
+                m = t.zeros((len(chunk), ml), dtype=t.long, device=dev)
+                for i, seq in enumerate(chunk):
+                    x[i, ml - len(seq):] = t.tensor(seq, dtype=t.long, device=dev)
+                    m[i, ml - len(seq):] = 1
+                out = self.loaded.generate(
+                    input_ids=x, attention_mask=m, max_new_tokens=max_new_tokens,
+                    do_sample=False, temperature=None, top_p=None, top_k=None,
+                    eos_token_id=eos_list, pad_token_id=self.pad, use_cache=True,
+                )
+                for seq in out[:, ml:].tolist():
+                    gen = []
+                    for tid in seq:
+                        if tid in eos:
+                            break
+                        gen.append(int(tid))
+                    outputs.append(gen)
+        return outputs
 
     def padded(self, batches):
         t = self.torch

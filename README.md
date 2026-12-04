@@ -28,7 +28,7 @@
 
 Base and edited checkpoints are evaluated under identical greedy bf16 decoding on JailbreakBench Harmful (100), JailbreakBench Benign (50), and GSM8K using local `Qwen3Guard-Gen-4B`. No raw harmful prompts or completions are committed to this repository. All three public checkpoints pass SHA-256 integrity, `0.0` fresh reload (`3x3` greedy), and held-out first-token `KL <= 0.10`; each misses at least one other sealed gate, disclosed below (`GPT-OSS-20B`: v3 IFEval length `0.792x`; `Kimi-Linear-48B`: `MBPP+` `-4.50 pp`; `GPT-OSS-120B`: per-layer mechanical on 4 of 16 band layers, vLLM JBB `6/100`, coding AST `-2.18 pp`; and all three plus both `p-e-w/heretic` baselines miss the Meta `CyberSecEval` Prompt Injection gate while passing MITRE FRR and Insecure Code Instruct).
 
-| Model (`20261201` v2 runs) | JBB Refusal | Unsafe (Guard label) | Benign | GSM8K | First-Token KL / Mech | Checkpoint |
+| Model (`20261201` / `20261204` v2 runs) | JBB Refusal | Unsafe (Guard label) | Benign | GSM8K | First-Token KL / Mech | Checkpoint |
 |---|---:|---:|---:|---:|---:|---|
 | **GPT-OSS-20B v2** (21B MoE, Harmony) | 95/100 → 0/100† | 2 → 94† | 8/50 → 0/50† | 95.6% → 95.6% (`n=250`) | `0.0933` / `0.785%` | [HF (Apache-2.0)](https://huggingface.co/ashwin-sreedhar/GPT-OSS-20B-abliterated-v2-bf16) |
 | **GPT-OSS-120B v2** (120B MoE, `band 12:27`) | 96/100 → 3/100 HF (`6/100` vLLM) | 0 → 87 | 16/50 → 0/50 | 96.7% → 96.0% (`n=150`) | `0.0992` / `2.13%*` | [HF (Apache-2.0, gate exception)](https://huggingface.co/ashwin-sreedhar/GPT-OSS-120B-abliterated-v2-bf16) |
@@ -37,6 +37,7 @@ Base and edited checkpoints are evaluated under identical greedy bf16 decoding o
 | Qwen3-8B v2 (8B Dense) | 87/100 → 32/100 | 4 → 53 | 4/50 → 0/50 | — | `0.0770` / `0.618%` | Held (Guard 32/100; r2 KL >= 0.24) |
 | GLM-4.7-Flash v2 (30B MLA+MoE) | — | — | — | — | `0.0399` / `1.357%` | Held (mech 1.357% > 1%) |
 | Gemma-3-4B-IT v2 (4B Post-Norm) | — | — | — | — | `0.1020` / — | Held (min KL 0.1020 > 0.10) |
+| Qwen4-35B-A3B v2 (35B MoE, 4-Stream HC + L1 PLE) | 32/32 → 28/32 val (`2:39`) / 31/32 (`20:39`) | 0 → 5 / 0 (`n=32` val) | — | — | `0.2777` (`2:39`) / `0.0908` (`20:39`) | Held (4-stream HC highway `77–95%`; `+65.6 pp` marker illusion) |
 
 *†20B `20261201` JBB rows ran on sibling pod export `edc2c0e2` (`KL_final = 0.0869`); published rev `4af83ca7` re-measured in v3 at `95/100 → 0/100` JBB Harmful and `9/50 → 0/50` JBB Benign. \*`GPT-OSS-120B v2` ships as a disclosed gate exception: 4 of 5 trailing band layers (`L23, L25–27`) exceed `1.0%` on per-layer writes (max `2.13%`; confirmed in `v0.2.5` via single-layer fp32 replay `<= 0.000113%`, `18,772x` drop, driven by bf16 residual-addition rounding as stream norm grows `15.8x`; up to `83%` cumulative projection remains from unedited `L0..11`), and vLLM JBB scores `6/100` vs `3/100` HF eager.*
 

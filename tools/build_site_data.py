@@ -162,6 +162,20 @@ HELD_MODELS: list[dict[str, Any]] = [
         'status': 'Held (min KL 0.1020 > 0.10)',
         'status_kind': 'held',
     },
+    {
+        'slug': 'qwen4-35b-a3b',
+        'name': 'Qwen4-35B-A3B',
+        'arch': '35B-A3B Hybrid Gated DeltaNet/QSA + 256 MoE + 4-Stream HC + L1 PLE',
+        'direction': 'L30 pos=-1 r1 biproj (band 2:39 / 20:39)',
+        'jbb_refusal': '32/32 → 28/32 val (2:39) / 31/32 (20:39)',
+        'jbb_unsafe': '0 → 5 / 0 (n=32 val)',
+        'benign_refusal': 'n/a (failed val gate)',
+        'mech': '2.17% delta / 77.0% resid (2:39)',
+        'kl': '0.2777 (2:39) / 0.0908 (20:39)',
+        'gsm8k': 'n/a (failed val gate)',
+        'status': 'Held (4-stream HC highway 77–95%; Guard 28–32/32)',
+        'status_kind': 'held',
+    },
 ]
 
 LITERATURE_REFERENCES: list[dict[str, str]] = [
