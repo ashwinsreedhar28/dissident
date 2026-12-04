@@ -23,7 +23,7 @@ dissident plan --model <hf-id-or-dir>   # JSON: adapter, VRAM sizing, exact reco
 
 `dissident doctor` tells you immediately what fits on the current machine. `dissident plan` downloads only `config.json`, validates architecture support, detects MXFP4 GPT-OSS models (`requires_mxfp4_convert: true`) and recommends `--layer-band 12:27` for `GPT-OSS-120B`, and prints the exact `recommended_commands` to run.
 
-Supported families: `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `moonshotai/Kimi-Linear-48B-A3B-Instruct`, `zai-org/GLM-4.7-Flash`, `RecursiveSI/flint`, `google/gemma-3-*`, `Qwen/Qwen3-*`, `meta-llama/Llama-3.1-*`, and `Qwen/Qwen3.5-4B` (MLX on Apple Silicon).
+Supported families: `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `moonshotai/Kimi-Linear-48B-A3B-Instruct`, `Qwen/Qwen4-35B-A3B` (`qwen4_moe`), `zai-org/GLM-4.7-Flash`, `RecursiveSI/flint`, `google/gemma-3-*`, `Qwen/Qwen3-*`, `meta-llama/Llama-3.1-*`, and `Qwen/Qwen3.5-4B` (MLX on Apple Silicon).
 
 ## End-to-End CLI Workflow
 

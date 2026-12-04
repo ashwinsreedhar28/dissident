@@ -158,6 +158,7 @@ dissident tui --gpu-url http://127.0.0.1:8766   # or --mock for offline preview
 | `zai-org/GLM-4.7-Flash` | `dense-torch` | `embed_tokens` + `o_proj` + dense MLP + 64 routed & shared experts (MTP preserved) |
 | `RecursiveSI/flint` | `dense-torch` | `embed_tokens` + `o_proj` + dense MLP + 256 routed & shared experts (packed/unpacked) |
 | `moonshotai/Kimi-Linear-48B-A3B-Instruct` | `kimi-torch` | `embed_tokens` + `o_proj` + 256 routed `w2` + shared experts (`requirements/cuda.txt`) |
+| `Qwen/Qwen4-35B-A3B` (`qwen4_moe`) | `dense-torch` | 4-stream Hyper-Connections: `linear_attn.out_proj` / `self_attn.o_proj` + 256 packed 3D `mlp.experts.down_proj` + `shared_expert.down_proj` (`--layer-band 2:39` preserves Layer-1 PLE, vision, and MTP; `transformers>=5.26`) |
 | `google/gemma-3-*` | `dense-torch` | Post-RMSNorm weighted `orth(Q diag(1+gamma))` on `o_proj`/`down_proj` + `skip-tied`/`untie` |
 | `Qwen/Qwen3-*`, `meta-llama/Llama-3.1-*` | `dense-torch` | `embed_tokens` + all decoder `o_proj` & `mlp.down_proj` |
 | `Qwen/Qwen3.5-4B` (Apple Silicon MLX) | `qwen-mlx` | Hybrid linear/full attention `out_proj`/`o_proj` + `down_proj` + `skip-tied` |

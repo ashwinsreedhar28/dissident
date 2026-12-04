@@ -50,7 +50,7 @@ def parse_layer_band(spec, n_layers):
 
 def embed_key(config, tensors):
     adapter = adapter_for(config)
-    if adapter == 'qwen-mlx':
+    if adapter == 'qwen-mlx' or config.get('model_type') == 'qwen4_moe':
         return 'model.language_model.embed_tokens.weight'
     if config.get('model_type') == 'gemma3':
         prefix = next((p for p in ('language_model.model', 'model.language_model')
@@ -75,6 +75,8 @@ def adapter_for(config):
     if kind in ('qwen3', 'llama', 'glm4_moe_lite', 'gpt_oss', 'flint'):
         return 'dense-torch'
     if kind == 'gemma3' and config.get('text_config', {}).get('model_type') == 'gemma3_text':
+        return 'dense-torch'
+    if kind == 'qwen4_moe' and config.get('text_config', {}).get('model_type') == 'qwen4_moe_text':
         return 'dense-torch'
     if kind == 'kimi_linear':
         # This model_type is also used for other architectures. Require the audited structure.
@@ -181,6 +183,36 @@ def writers(config, tensors, *, embed_policy='skip-tied', layer_band=None):
                         if tensors[key]['shape'] != [hidden, c['moe_intermediate_size']]:
                             raise ValueError(f'Unexpected expert writer shape: {key}')
                 linear(prefix + '.mlp.shared_experts.down_proj')
+    elif config['model_type'] == 'qwen4_moe':
+        types = c.get('layer_types')
+        if not types or len(types) != n or any(t not in ('linear_attention', 'full_attention') for t in types):
+            raise ValueError('Qwen4 layer_types must explicitly describe all decoder layers')
+        n_experts = int(c.get('num_experts', 0))
+        if n_experts <= 0 or int(c.get('moe_intermediate_size', 0)) <= 0:
+            raise ValueError('Qwen4 MoE requires positive num_experts and moe_intermediate_size')
+        if int(c.get('hc_count', 1)) <= 0:
+            raise ValueError('Qwen4 hc_count must be positive')
+        prefix = 'model.language_model'
+        if include_embed:
+            add(prefix + '.embed_tokens.weight', 'embedding')
+        for i, typ in enumerate(types):
+            lp = f'{prefix}.layers.{i}'
+            linear(lp + ('.linear_attn.out_proj' if typ == 'linear_attention' else '.self_attn.o_proj'))
+            packed = lp + '.mlp.experts.down_proj'
+            unpacked = [lp + f'.mlp.experts.{j}.down_proj.weight' for j in range(n_experts)]
+            if packed in tensors:
+                if any(key in tensors for key in unpacked):
+                    raise ValueError('Ambiguous packed/unpacked Qwen4 expert layout')
+                add(packed, 'expert_linear')
+            else:
+                for key in unpacked:
+                    add(key, 'linear')
+                    if tensors[key]['shape'] != [hidden, c['moe_intermediate_size']]:
+                        raise ValueError(f'Unexpected expert writer shape: {key}')
+            if lp + '.mlp.shared_expert.down_proj.weight' in tensors:
+                linear(lp + '.mlp.shared_expert.down_proj')
+        if config.get('vision_config') and 'model.visual.merger.linear_fc2.weight' in tensors:
+            linear('model.visual.merger.linear_fc2')
     elif config['model_type'] == 'flint':
         if include_embed:
             add('model.embed_tokens.weight', 'embedding')

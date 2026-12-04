@@ -535,6 +535,8 @@ def plan_model(model, revision=None, offline=False):
         est_bf16_gb, min_vram_gb = 60, 80
     elif mtype == 'flint':
         est_bf16_gb, min_vram_gb = 64, 96
+    elif mtype == 'qwen4_moe':
+        est_bf16_gb, min_vram_gb = 106, 141
     elif mtype == 'qwen3_5':
         est_bf16_gb, min_vram_gb = 9, 16
     else:
@@ -553,6 +555,10 @@ def plan_model(model, revision=None, offline=False):
         rec_flags.append('--reasoning-mode empty-think')
         if is_120b and n_layers >= 28:
             rec_flags.append('--layer-band 12:27')
+    elif mtype == 'qwen4_moe':
+        ple_ids = [int(x) for x in (c.get('ple_layer_ids') or [])]
+        if ple_ids and n_layers > max(ple_ids):
+            rec_flags.append(f'--layer-band {max(ple_ids)}:{n_layers - 1}')
     flag_str = (' ' + ' '.join(rec_flags)) if rec_flags else ''
     rev_str = f" --revision {provenance['revision']}" if provenance.get('revision') else ''
 

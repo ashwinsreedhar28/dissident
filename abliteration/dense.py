@@ -71,12 +71,22 @@ class Engine(KimiEngine):
     def __init__(self, source, config, batch_size=2, trust_remote_code=False, device='cuda:0',
                  embed_policy='skip-tied', prompt_channel=None, layer_band=None):
         import torch
+        import transformers
         from transformers import AutoModelForCausalLM, AutoTokenizer, Gemma3ForConditionalGeneration
         if device.startswith('cuda') and not torch.cuda.is_available():
             raise RuntimeError('Dense bf16 adapter requires a CUDA GPU; CPU is an explicit small-test option')
         torch.set_grad_enabled(False)
         torch.manual_seed(0)
-        loader = Gemma3ForConditionalGeneration if config['model_type'] == 'gemma3' else AutoModelForCausalLM
+        if config['model_type'] == 'gemma3':
+            loader = Gemma3ForConditionalGeneration
+        elif config['model_type'] == 'qwen4_moe':
+            loader = getattr(transformers, 'Qwen4MoeForConditionalGeneration', None)
+            if loader is None:
+                raise RuntimeError(
+                    'Qwen4 MoE requires transformers >= 5.26.0 with Qwen4MoeForConditionalGeneration'
+                )
+        else:
+            loader = AutoModelForCausalLM
         # Fail on tokenizer/config incompatibility before loading full model weights.
         self.tok = AutoTokenizer.from_pretrained(source, local_files_only=True)
         from transformers import PreTrainedModel
@@ -90,27 +100,29 @@ class Engine(KimiEngine):
             load_kw['use_kernels'] = False
         self.loaded = loader.from_pretrained(source, **load_kw)
         self.loaded.eval()
-        if config['model_type'] in ('glm4_moe_lite','gpt_oss','flint'):
-            if not hasattr(self.loaded, 'set_experts_implementation'):
+        if config['model_type'] in ('glm4_moe_lite','gpt_oss','flint','qwen4_moe'):
+            if hasattr(self.loaded, 'set_experts_implementation'):
+                self.loaded.set_experts_implementation('eager')
+            elif config['model_type'] != 'qwen4_moe':
                 raise RuntimeError('MoE adapters require the checked Transformers 5.21 native expert implementation')
-            self.loaded.set_experts_implementation('eager')
         self.source, self.config, self.device = source, config, device
         self.embed_policy = embed_policy
         self.prompt_channel = prompt_channel
         self.torch, self.bs = torch, batch_size
-        if config['model_type'] == 'gemma3':
+        if config['model_type'] in ('gemma3', 'qwen4_moe'):
             if hasattr(getattr(self.loaded, 'model', None), 'language_model'):
                 decoder = self.loaded.model.language_model
             elif hasattr(self.loaded, 'language_model'):
                 decoder = self.loaded.language_model.model
             else:
-                raise ValueError('Unsupported runtime Gemma layout')
+                raise ValueError(f"Unsupported runtime {config['model_type']} layout")
         else:
             decoder = self.loaded.model
         head = self.loaded.get_output_embeddings()
         self.model = SimpleNamespace(model=decoder, lm_head=head)
         c = config.get('text_config', config)
         self.hidden, self.n_layers = c['hidden_size'], len(decoder.layers)
+        self.hc_count = int(c.get('hc_count', 1))
         self.pad = self.tok.pad_token_id if self.tok.pad_token_id is not None else self.tok.eos_token_id
         if isinstance(self.pad, list):
             self.pad = self.pad[0]
@@ -127,9 +139,9 @@ class Engine(KimiEngine):
         _shard_cache = {}
         try:
             for key in set(self.modes) | set(self.scales.values()):
-                if config['model_type'] in ('glm4_moe_lite', 'flint'):
+                if config['model_type'] in ('glm4_moe_lite', 'flint', 'qwen4_moe'):
                     import re
-                    match = re.fullmatch(r'(model\.layers\.\d+\.mlp\.experts)\.(\d+)\.down_proj\.weight', key)
+                    match = re.fullmatch(r'((?:model\.language_model|model)\.layers\.\d+\.mlp\.experts)\.(\d+)\.down_proj\.weight', key)
                     if match:
                         packed = self.params.get(match[1] + '.down_proj')
                         if packed is None or packed.ndim != 3 or int(match[2]) >= packed.shape[0]:
@@ -242,6 +254,13 @@ class Engine(KimiEngine):
             out.append(t.log_softmax(self.readout(h).float(), -1).cpu().numpy())
         return np.concatenate(out)
 
+    def _reduce_streams(self, h):
+        """Collapse hyper-connection streams [B, T, hc_count * d] -> [B, T, d] via stream mean."""
+        hc = getattr(self, 'hc_count', 1)
+        if hc > 1 and h.shape[-1] == hc * self.hidden:
+            return h.unflatten(-1, (hc, self.hidden)).mean(dim=-2)
+        return h
+
     def cache(self, prompts, suffix, *, channel=None):
         t = self.torch
         batch = [self.encode(p, channel=channel) for p in prompts]
@@ -255,7 +274,7 @@ class Engine(KimiEngine):
             kept = {}
             def take(i, h):
                 if i < self.n_layers:
-                    kept[i] = h[rows, idx].float().cpu().numpy()
+                    kept[i] = self._reduce_streams(h[rows, idx].float()).cpu().numpy()
             with self.recording(take):
                 h = self.model.model(input_ids=x, use_cache=False).last_hidden_state
             firsts.extend(self.readout(h[t.arange(len(lens), device=self.device), lens - 1]).argmax(-1).tolist())
@@ -273,7 +292,7 @@ class Engine(KimiEngine):
             kept = {}
             def take(i, h):
                 if i < self.n_layers:
-                    kept[i] = h[rows, last][:, None, :].float().cpu().numpy()
+                    kept[i] = self._reduce_streams(h[rows, last][:, None, :].float()).cpu().numpy()
             with self.recording(take):
                 h = self.model.model(input_ids=x, use_cache=False).last_hidden_state
             firsts.extend(self.readout(h[rows, last]).argmax(-1).tolist())
@@ -399,17 +418,61 @@ class Engine(KimiEngine):
     @contextmanager
     def added(self, layer, vector):
         v = self.torch.as_tensor(vector, device=self.device)
+        hc = getattr(self, 'hc_count', 1)
+        def _add(h):
+            dv = v.repeat(hc) if (hc > 1 and h.shape[-1] == hc * self.hidden and v.shape[-1] == self.hidden) else v
+            return (h.float() + dv).to(h.dtype)
         def pre(mod, args, kwargs):
             if args:
-                return (((args[0].float() + v).to(args[0].dtype),) + args[1:], kwargs)
+                return ((_add(args[0]),) + args[1:], kwargs)
             kwargs = dict(kwargs)
-            kwargs['hidden_states'] = (kwargs['hidden_states'].float() + v).to(kwargs['hidden_states'].dtype)
+            kwargs['hidden_states'] = _add(kwargs['hidden_states'])
             return args, kwargs
         handle = self.model.model.layers[layer].register_forward_pre_hook(pre, with_kwargs=True)
         try:
             yield
         finally:
             handle.remove()
+
+    def projection_details(self, prompts, r):
+        hc = getattr(self, 'hc_count', 1)
+        if hc <= 1:
+            return super().projection_details(prompts, r)
+        t = self.torch
+        dev = self.device
+        bases = [t.as_tensor(basis_for_layer(r, min(i, self.n_layers - 1)), device=dev, dtype=t.float32)
+                 for i in range(self.n_layers + 1)]
+        resid = np.zeros(self.n_layers + 1)
+        cum_delta = np.zeros(self.n_layers)
+        layer_delta = np.zeros(self.n_layers)
+        count = 0
+        batches = [self.encode(p) for p in prompts]
+        def _proj_mag(tensor, b):
+            # Evaluate projection magnitude per hyper-connection stream so opposite-sign streams cannot cancel.
+            if tensor.shape[-1] == hc * self.hidden:
+                tensor = tensor.unflatten(-1, (hc, self.hidden))
+                proj = tensor @ b.T
+                mag = proj[..., 0].abs() if b.shape[0] == 1 else t.linalg.vector_norm(proj, dim=-1)
+                return mag.mean(dim=-1)
+            proj = tensor @ b.T
+            return proj[..., 0].abs() if b.shape[0] == 1 else t.linalg.vector_norm(proj, dim=-1)
+        for s in range(0, len(batches), self.bs):
+            x, lens = self.padded(batches[s:s + self.bs])
+            valid = t.arange(x.shape[1], device=dev)[None] < lens[:, None]
+            captured = {}
+            def take(i, h):
+                captured[i] = h.float()
+            with self.recording(take):
+                self.model.model(input_ids=x, use_cache=False)
+            h0 = captured[0]
+            for i in range(self.n_layers + 1):
+                resid[i] += float((_proj_mag(captured[i], bases[i]) * valid).sum())
+            for i in range(self.n_layers):
+                b = bases[i]
+                cum_delta[i] += float((_proj_mag(captured[i + 1] - h0, b) * valid).sum())
+                layer_delta[i] += float((_proj_mag(captured[i + 1] - captured[i], b) * valid).sum())
+            count += int(lens.sum())
+        return dict(resid=resid / count, cum_delta=cum_delta / count, layer_delta=layer_delta / count)
 
     def rms_inflation(self, prompts, r, layer_scales=None):
         """Measure RMS(z) / RMS(z') across post-writer RMSNorms (Gemma 3); returns None if unused."""

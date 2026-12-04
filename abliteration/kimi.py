@@ -282,7 +282,9 @@ class Engine:
             for step in range(max_new_tokens):
                 x = t.tensor([ids if step == 0 else ids[-1:]], device=dev)
                 out = self.model.model(input_ids=x, past_key_values=cache, use_cache=True)
-                cache = out.past_key_values
+                cache = getattr(out, 'past_key_values', None)
+                if cache is None:
+                    cache = getattr(out, 'cache', None)
                 h = out.last_hidden_state[:, -1]
                 logits = self.readout(h) if hasattr(self, 'readout') else self.model.lm_head(h)
                 tok_id = int(logits.argmax(-1).item())
